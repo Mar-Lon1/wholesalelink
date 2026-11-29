@@ -91,7 +91,7 @@ export default function ProfilePage() {
       </div>
 
       {/* Account Overview Card */}
-      <div className="card p-5 bg-gradient-to-r from-slate-900 to-slate-800 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="card p-5 bg-gradient-to-r from-brand-forest to-brand-dark text-white border-emerald-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center text-white border border-white/20">
             <Building className="w-6 h-6" />

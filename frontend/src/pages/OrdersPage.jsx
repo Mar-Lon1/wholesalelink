@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ClipboardList, Filter } from 'lucide-react';
 import { ordersAPI } from '../services/api';
 import OrderCard from '../components/OrderCard';
+import ApprovalBanner from '../components/ApprovalBanner';
 import { PageLoader } from '../components/Spinner';
 import ErrorMessage from '../components/ErrorMessage';
 import { useAuth } from '../context/AuthContext';
@@ -36,15 +37,24 @@ export default function OrdersPage() {
   }, [fetchOrders]);
 
   const isWholesaler = user?.role === 'WHOLESALER';
+  const isAdmin = user?.role === 'ADMIN';
 
   return (
     <div className="page-container flex flex-col gap-5">
+      <ApprovalBanner />
+
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">
-          {isWholesaler ? 'Food Vendor Produce Orders' : 'My Kitchen Produce Orders'}
+        <h1 className="text-2xl font-extrabold text-slate-900">
+          {isAdmin
+            ? 'All Marketplace Produce Orders'
+            : isWholesaler
+            ? 'Food Vendor Produce Orders'
+            : 'My Kitchen Produce Orders'}
         </h1>
         <p className="text-slate-500 text-sm mt-1">
-          {isWholesaler
+          {isAdmin
+            ? 'Inspect produce orders across all approved farmers and food vendors.'
+            : isWholesaler
             ? 'Manage incoming fresh produce orders placed by chop bars, restaurants, and caterers.'
             : 'Track your fresh farm harvest deliveries, pickup readiness, and 1-click reorders.'}
         </p>

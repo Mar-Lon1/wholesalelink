@@ -1,8 +1,8 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   ShieldCheck,
-  Sprout,
-  Store,
+  Users,
   Clock,
   CheckCircle2,
   XCircle,
@@ -16,8 +16,15 @@ import {
   Package,
   ClipboardList,
   RotateCcw,
+  Wallet,
+  ArrowRight,
+  UserPlus,
 } from 'lucide-react';
 import { adminAPI } from '../services/api';
+import StatCard from '../components/StatCard';
+import AreaChartCard from '../components/AreaChartCard';
+import DonutChartCard from '../components/DonutChartCard';
+import StatusBadge from '../components/StatusBadge';
 import { PageLoader } from '../components/Spinner';
 import Spinner from '../components/Spinner';
 import ErrorMessage from '../components/ErrorMessage';
@@ -42,8 +49,21 @@ function formatDate(iso) {
   });
 }
 
+function formatMoney(amount) {
+  return `GH₵ ${Number(amount || 0).toLocaleString('en-GH', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
 export default function AdminDashboardPage() {
+  const [searchParams] = useSearchParams();
+  const usersSectionRef = useRef(null);
+
   const [counts, setCounts] = useState(null);
+  const [recentPending, setRecentPending] = useState([]);
+  const [recentOrders, setRecentOrders] = useState([]);
+  const [growthSeries, setGrowthSeries] = useState([]);
   const [users, setUsers] = useState([]);
   const [pagination, setPagination] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -63,9 +83,27 @@ export default function AdminDashboardPage() {
   const [submittingId, setSubmittingId] = useState(null);
   const [popupNotice, setPopupNotice] = useState(null);
 
+  // React to sidebar ?view=users or ?view=pending
+  useEffect(() => {
+    const view = searchParams.get('view');
+    if (view === 'pending') {
+      setStatusFilter('PENDING');
+      setPage(1);
+      setTimeout(() => usersSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+    } else if (view === 'users') {
+      setStatusFilter('');
+      setPage(1);
+      setTimeout(() => usersSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+    }
+  }, [searchParams]);
+
   const loadOverview = useCallback(async () => {
     const res = await adminAPI.overview();
-    setCounts(res.data.data.counts);
+    const data = res.data.data;
+    setCounts(data.counts);
+    setRecentPending(data.recentPending || []);
+    setRecentOrders(data.recentOrders || []);
+    setGrowthSeries(data.growthSeries || []);
   }, []);
 
   const loadUsers = useCallback(async () => {
@@ -153,12 +191,10 @@ export default function AdminDashboardPage() {
       setFeedback(popupConfig.message);
       setPopupNotice(popupConfig);
 
-      // Close review modal so the confirmation pop-up is clearly visible
       if (selectedUser && selectedUser.id === updatedUser.id) {
         closeReviewModal();
       }
 
-      // Refresh counts & table
       await Promise.all([loadOverview(), loadUsers()]);
     } catch (err) {
       setError(err.message || 'Failed to update approval status');
@@ -168,142 +204,202 @@ export default function AdminDashboardPage() {
   }
 
   if (loading && !counts) {
-    return (
-      <div className="page-container">
-        <PageLoader />
-      </div>
-    );
+    return <PageLoader />;
   }
 
   const farmers = counts?.farmers || { total: 0, pending: 0, approved: 0, rejected: 0 };
   const vendors = counts?.vendors || { total: 0, pending: 0, approved: 0, rejected: 0 };
+  const totalApproved = farmers.approved + vendors.approved;
+  const totalPending = farmers.pending + vendors.pending;
+  const totalRejected = farmers.rejected + vendors.rejected;
 
   return (
-    <div className="page-container flex flex-col gap-6">
+    <div className="flex flex-col gap-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-brand/10 text-brand">
-              <ShieldCheck className="w-3.5 h-3.5" /> Admin Oversight
-            </span>
-          </div>
-          <h1 className="text-2xl font-bold text-slate-900 mt-1">
-            Farmer & Food Vendor Approval Console
-          </h1>
-          <p className="text-slate-500 text-sm mt-0.5">
-            Monitor total registered farmers and vendors, review sign-up applications, and approve accounts before they can post or request farm produce.
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">Admin Dashboard</h1>
+          <p className="text-slate-500 text-sm mt-1">
+            Platform overview, farmer &amp; vendor counts, and sign-up verification controls.
           </p>
         </div>
+        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-white border border-surface-border text-brand-forest self-start sm:self-auto">
+          <ShieldCheck className="w-4 h-4 text-brand" />
+          {counts?.activeProducts ?? 0} Active Harvest Listings
+        </span>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Farmers Count */}
-        <div className="card p-5 flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Farmers / Wholesalers
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
-              <Sprout className="w-5 h-5" />
-            </div>
-          </div>
-          <p id="stat-farmers-total" className="text-3xl font-bold text-slate-900">
-            {farmers.total}
-          </p>
-          <div className="flex flex-wrap gap-1.5 text-[11px] font-medium">
-            <span className="px-2 py-0.5 rounded-full bg-green-50 text-green-700">
-              {farmers.approved} Approved
-            </span>
-            <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">
-              {farmers.pending} Pending
-            </span>
-            {farmers.rejected > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700">
-                {farmers.rejected} Rejected
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Food Vendors Count */}
-        <div className="card p-5 flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Food Vendors / Retailers
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center">
-              <Store className="w-5 h-5" />
-            </div>
-          </div>
-          <p id="stat-vendors-total" className="text-3xl font-bold text-slate-900">
-            {vendors.total}
-          </p>
-          <div className="flex flex-wrap gap-1.5 text-[11px] font-medium">
-            <span className="px-2 py-0.5 rounded-full bg-green-50 text-green-700">
-              {vendors.approved} Approved
-            </span>
-            <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">
-              {vendors.pending} Pending
-            </span>
-            {vendors.rejected > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700">
-                {vendors.rejected} Rejected
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Pending Queue */}
-        <button
-          type="button"
+      {/* 4 KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+        <StatCard
+          id="stat-users-total"
+          label="Total Users"
+          value={counts?.totalAccounts ?? 0}
+          icon={Users}
+          iconClassName="bg-primary-50 text-brand"
+          badges={[
+            { label: `${farmers.total} Farmers`, className: 'bg-emerald-50 text-emerald-700' },
+            { label: `${vendors.total} Vendors`, className: 'bg-blue-50 text-blue-700' },
+          ]}
+        />
+        <StatCard
+          label="Total Orders"
+          value={counts?.totalOrders ?? 0}
+          icon={ClipboardList}
+          iconClassName="bg-blue-50 text-blue-700"
+          subtitle="All platform orders"
+        />
+        <StatCard
+          label="Total Sales"
+          value={formatMoney(counts?.totalSales ?? 0)}
+          icon={Wallet}
+          iconClassName="bg-emerald-50 text-brand-forest"
+          valueClassName="text-brand-forest"
+          subtitle="Non-cancelled order volume"
+        />
+        <StatCard
           id="filter-pending-card"
+          label="Pending Verification"
+          value={totalPending}
+          icon={Clock}
+          iconClassName="bg-amber-50 text-amber-600"
+          valueClassName={totalPending > 0 ? 'text-amber-600' : 'text-slate-900'}
+          subtitle={statusFilter === 'PENDING' ? 'Showing pending only' : 'Click to review queue'}
+          active={statusFilter === 'PENDING'}
           onClick={() => {
             setStatusFilter(statusFilter === 'PENDING' ? '' : 'PENDING');
             setPage(1);
+            usersSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
           }}
-          className={`card p-5 flex flex-col gap-2 text-left transition-all hover:shadow-md ${
-            statusFilter === 'PENDING' ? 'ring-2 ring-amber-500 bg-amber-50/40' : ''
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-amber-700">
-              Awaiting Review
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
-              <Clock className="w-5 h-5" />
-            </div>
-          </div>
-          <p id="stat-pending-total" className="text-3xl font-bold text-amber-600">
-            {counts?.pendingApprovals ?? 0}
-          </p>
-          <p className="text-xs text-slate-500">
-            Click to {statusFilter === 'PENDING' ? 'show all accounts' : 'filter pending sign-ups'}
-          </p>
-        </button>
+        />
+      </div>
 
-        {/* Marketplace Activity */}
-        <div className="card p-5 flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Marketplace Activity
-            </span>
-            <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
-              <Package className="w-5 h-5" />
-            </div>
+      {/* Charts Row: Platform Growth + Verification Status Donut */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-7">
+          <AreaChartCard
+            title="Platform Growth"
+            subtitle="New farmer/vendor sign-ups & orders over the last 4 weeks"
+            data={growthSeries}
+            series={[
+              { key: 'users', label: 'Users', color: '#167943' },
+              { key: 'orders', label: 'Orders', color: '#d97736' },
+            ]}
+            emptyMessage="No new registrations or orders in the past 4 weeks."
+          />
+        </div>
+
+        <div className="lg:col-span-5">
+          <DonutChartCard
+            title="Verification Status"
+            subtitle="Click a status to filter the accounts table"
+            centerLabel="Approved"
+            segments={[
+              { key: 'APPROVED', label: 'Approved', value: totalApproved, color: '#167943' },
+              { key: 'PENDING', label: 'Pending', value: totalPending, color: '#e59a24' },
+              { key: 'REJECTED', label: 'Rejected', value: totalRejected, color: '#dc2626' },
+            ]}
+            onSegmentClick={(statusKey) => {
+              setStatusFilter(statusFilter === statusKey ? '' : statusKey);
+              setPage(1);
+              usersSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Activity Row: Recent Registrations & Recent Orders */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Recent Pending Registrations */}
+        <div className="card p-5 flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-slate-900">Pending Sign-Ups</h2>
+            <button
+              type="button"
+              onClick={() => {
+                setStatusFilter('PENDING');
+                setPage(1);
+                usersSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="text-xs font-bold text-brand hover:underline inline-flex items-center gap-1"
+            >
+              View Queue <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
-          <div className="flex items-baseline gap-4 mt-0.5">
-            <div>
-              <p className="text-2xl font-bold text-slate-900">{counts?.activeProducts ?? 0}</p>
-              <p className="text-[11px] text-slate-500">Active Listings</p>
+
+          {recentPending.length === 0 ? (
+            <div className="py-6 text-center text-xs text-slate-500">
+              All farmer and vendor registrations have been reviewed.
             </div>
-            <div className="h-8 w-px bg-slate-200" />
-            <div>
-              <p className="text-2xl font-bold text-slate-900">{counts?.totalOrders ?? 0}</p>
-              <p className="text-[11px] text-slate-500">Produce Orders</p>
+          ) : (
+            <div className="flex flex-col divide-y divide-surface-border">
+              {recentPending.slice(0, 4).map((acct) => (
+                <div key={acct.id} className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+                      <UserPlus className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-900 truncate">
+                        {acct.profile?.businessName || acct.email}
+                      </p>
+                      <p className="text-xs text-slate-500 truncate">
+                        {ROLE_LABELS[acct.role]} · {formatDate(acct.createdAt)}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openReviewModal(acct)}
+                    className="btn-secondary btn-sm shrink-0"
+                  >
+                    Review
+                  </button>
+                </div>
+              ))}
             </div>
+          )}
+        </div>
+
+        {/* Recent Platform Orders */}
+        <div className="card p-5 flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-slate-900">Recent Orders</h2>
+            <Link to="/orders" className="text-xs font-bold text-brand hover:underline inline-flex items-center gap-1">
+              View All <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
           </div>
+
+          {recentOrders.length === 0 ? (
+            <div className="py-6 text-center text-xs text-slate-500">
+              No marketplace orders have been placed yet.
+            </div>
+          ) : (
+            <div className="flex flex-col divide-y divide-surface-border">
+              {recentOrders.slice(0, 4).map((ord) => (
+                <Link
+                  key={ord.id}
+                  to={`/orders/${ord.id}`}
+                  className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3 hover:bg-surface-muted/60 -mx-2 px-2 rounded-xl transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-primary-50 text-brand flex items-center justify-center shrink-0">
+                      <Package className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-900 truncate">
+                        Order {ord.reference}
+                      </p>
+                      <p className="text-xs text-slate-500 truncate">
+                        {ord.retailer?.profile?.businessName || 'Food Vendor'} · {formatMoney(ord.subtotal)}
+                      </p>
+                    </div>
+                  </div>
+                  <StatusBadge status={ord.status} />
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -316,196 +412,204 @@ export default function AdminDashboardPage() {
       )}
       {error && <ErrorMessage message={error} />}
 
-      {/* Filters & Search */}
-      <div className="card p-4 flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
-        {/* Status Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { value: '', label: `All (${counts?.totalAccounts ?? 0})` },
-            { value: 'PENDING', label: `Pending (${counts?.pendingApprovals ?? 0})` },
-            { value: 'APPROVED', label: `Approved (${farmers.approved + vendors.approved})` },
-            { value: 'REJECTED', label: `Rejected (${farmers.rejected + vendors.rejected})` },
-          ].map((tab) => (
-            <button
-              key={tab.value || 'ALL'}
-              type="button"
-              onClick={() => {
-                setStatusFilter(tab.value);
-                setPage(1);
-              }}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                statusFilter === tab.value
-                  ? 'bg-brand text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Role & Search */}
-        <div className="flex flex-col sm:flex-row gap-2.5 flex-1 lg:max-w-lg">
-          <select
-            id="admin-role-filter"
-            className="input sm:w-48"
-            value={roleFilter}
-            onChange={(e) => {
-              setRoleFilter(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">All Roles</option>
-            <option value="WHOLESALER">Farmers / Wholesalers</option>
-            <option value="RETAILER">Food Vendors / Retailers</option>
-          </select>
-
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              id="admin-user-search"
-              className="input pl-9"
-              placeholder="Search business, contact, email, phone..."
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Users Table */}
-      {tableLoading ? (
-        <PageLoader />
-      ) : users.length === 0 ? (
-        <div className="card p-12 text-center text-slate-400 flex flex-col items-center gap-2">
-          <ShieldCheck className="w-10 h-10 text-slate-300" />
-          <p className="font-semibold text-slate-700">No matching accounts found</p>
-          <p className="text-sm text-slate-500">
-            Try clearing your search or switching the status/role filters above.
+      {/* Farmers & Vendors Approval Directory */}
+      <section ref={usersSectionRef} className="flex flex-col gap-4 scroll-mt-20">
+        <div>
+          <h2 className="text-lg font-extrabold text-slate-900">Farmers &amp; Food Vendors Directory</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Peruse sign-up information and accept or reject accounts ({farmers.approved}/{farmers.total} farmers approved · {vendors.approved}/{vendors.total} vendors approved)
           </p>
         </div>
-      ) : (
-        <div className="card overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm divide-y divide-surface-border">
-              <thead className="bg-surface-muted text-xs uppercase text-slate-500 font-semibold tracking-wider">
-                <tr>
-                  <th className="px-5 py-3.5">Business & Email</th>
-                  <th className="px-4 py-3.5">Role</th>
-                  <th className="px-4 py-3.5">Contact & Location</th>
-                  <th className="px-4 py-3.5">Signed Up</th>
-                  <th className="px-4 py-3.5">Status</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-border bg-white">
-                {users.map((acct) => {
-                  const isBusy = submittingId === acct.id;
-                  const p = acct.profile || {};
-                  return (
-                    <tr key={acct.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="px-5 py-3.5">
-                        <div className="font-semibold text-slate-900">
-                          {p.businessName || 'Unnamed Business'}
-                        </div>
-                        <div className="text-xs text-slate-500">{acct.email}</div>
-                        {p.supplierType && (
-                          <div className="text-[11px] text-emerald-700 mt-0.5 line-clamp-1">
-                            {p.supplierType}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span
-                          className={`badge ${
-                            acct.role === 'WHOLESALER'
-                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                              : 'bg-blue-50 text-blue-800 border border-blue-200'
-                          }`}
-                        >
-                          {ROLE_LABELS[acct.role] || acct.role}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <div className="text-slate-800 font-medium text-xs">{p.contactName || '—'}</div>
-                        <div className="text-xs text-slate-500">{p.phone || '—'}</div>
-                        <div className="text-xs text-slate-400 line-clamp-1">{p.location || '—'}</div>
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-slate-600 whitespace-nowrap">
-                        {formatDate(acct.createdAt)}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <span
-                          className={`badge ${STATUS_STYLES[acct.approvalStatus] || 'bg-slate-100 text-slate-600'}`}
-                        >
-                          {acct.approvalStatus}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            id={`review-user-${acct.id}`}
-                            onClick={() => openReviewModal(acct)}
-                            className="btn-secondary btn-sm flex items-center gap-1"
-                          >
-                            <Eye className="w-3.5 h-3.5" /> Review
-                          </button>
-                          {acct.approvalStatus === 'PENDING' && (
-                            <button
-                              type="button"
-                              id={`quick-approve-${acct.id}`}
-                              disabled={isBusy}
-                              onClick={() => handleDecision(acct, 'APPROVED')}
-                              className="btn-primary btn-sm flex items-center gap-1"
-                            >
-                              {isBusy ? (
-                                <Spinner size="sm" />
-                              ) : (
-                                <>
-                                  <CheckCircle2 className="w-3.5 h-3.5" /> Accept
-                                </>
-                              )}
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+
+        {/* Filter & Search Bar */}
+        <div className="card p-4 flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { value: '', label: `All (${counts?.totalAccounts ?? 0})` },
+              { value: 'PENDING', label: `Pending (${totalPending})` },
+              { value: 'APPROVED', label: `Approved (${totalApproved})` },
+              { value: 'REJECTED', label: `Rejected (${totalRejected})` },
+            ].map((tab) => (
+              <button
+                key={tab.value || 'ALL'}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(tab.value);
+                  setPage(1);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  statusFilter === tab.value
+                    ? 'bg-brand text-white'
+                    : 'bg-surface-muted text-slate-600 hover:bg-slate-200/70'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2.5 flex-1 lg:max-w-lg">
+            <select
+              id="admin-role-filter"
+              className="input sm:w-48"
+              value={roleFilter}
+              onChange={(e) => {
+                setRoleFilter(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">All Roles</option>
+              <option value="WHOLESALER">Farmers / Wholesalers</option>
+              <option value="RETAILER">Food Vendors / Retailers</option>
+            </select>
+
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                id="admin-user-search"
+                className="input pl-9"
+                placeholder="Search business, contact, email, phone..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
           </div>
         </div>
-      )}
 
-      {/* Pagination */}
-      {pagination && pagination.totalPages > 1 && (
-        <div className="flex items-center justify-center gap-2">
-          <button
-            type="button"
-            disabled={page <= 1}
-            onClick={() => setPage((p) => p - 1)}
-            className="btn-secondary btn-sm disabled:opacity-40"
-          >
-            Previous
-          </button>
-          <span className="text-sm text-slate-600">
-            Page {page} of {pagination.totalPages}
-          </span>
-          <button
-            type="button"
-            disabled={page >= pagination.totalPages}
-            onClick={() => setPage((p) => p + 1)}
-            className="btn-secondary btn-sm disabled:opacity-40"
-          >
-            Next
-          </button>
-        </div>
-      )}
+        {/* Accounts Table */}
+        {tableLoading ? (
+          <PageLoader />
+        ) : users.length === 0 ? (
+          <div className="card p-12 text-center text-slate-400 flex flex-col items-center gap-2">
+            <ShieldCheck className="w-10 h-10 text-slate-300" />
+            <p className="font-semibold text-slate-700">No matching accounts found</p>
+            <p className="text-sm text-slate-500">
+              Try clearing your search or switching the status/role filters above.
+            </p>
+          </div>
+        ) : (
+          <div className="card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm divide-y divide-surface-border">
+                <thead className="bg-surface-muted text-xs uppercase text-slate-500 font-semibold tracking-wider">
+                  <tr>
+                    <th className="px-5 py-3.5">Business &amp; Email</th>
+                    <th className="px-4 py-3.5">Role</th>
+                    <th className="px-4 py-3.5">Contact &amp; Location</th>
+                    <th className="px-4 py-3.5">Signed Up</th>
+                    <th className="px-4 py-3.5">Status</th>
+                    <th className="px-5 py-3.5 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-surface-border bg-white">
+                  {users.map((acct) => {
+                    const isBusy = submittingId === acct.id;
+                    const p = acct.profile || {};
+                    return (
+                      <tr key={acct.id} className="hover:bg-surface-muted/50 transition-colors">
+                        <td className="px-5 py-3.5">
+                          <div className="font-semibold text-slate-900">
+                            {p.businessName || 'Unnamed Business'}
+                          </div>
+                          <div className="text-xs text-slate-500">{acct.email}</div>
+                          {p.supplierType && (
+                            <div className="text-[11px] text-emerald-700 mt-0.5 line-clamp-1">
+                              {p.supplierType}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <span
+                            className={`badge ${
+                              acct.role === 'WHOLESALER'
+                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                : 'bg-blue-50 text-blue-800 border border-blue-200'
+                            }`}
+                          >
+                            {ROLE_LABELS[acct.role] || acct.role}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="text-slate-800 font-medium text-xs">{p.contactName || '—'}</div>
+                          <div className="text-xs text-slate-500">{p.phone || '—'}</div>
+                          <div className="text-xs text-slate-400 line-clamp-1">{p.location || '—'}</div>
+                        </td>
+                        <td className="px-4 py-3.5 text-xs text-slate-600 whitespace-nowrap">
+                          {formatDate(acct.createdAt)}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <span
+                            className={`badge ${STATUS_STYLES[acct.approvalStatus] || 'bg-slate-100 text-slate-600'}`}
+                          >
+                            {acct.approvalStatus}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5 text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              id={`review-user-${acct.id}`}
+                              onClick={() => openReviewModal(acct)}
+                              className="btn-secondary btn-sm flex items-center gap-1"
+                            >
+                              <Eye className="w-3.5 h-3.5" /> Review
+                            </button>
+                            {acct.approvalStatus === 'PENDING' && (
+                              <button
+                                type="button"
+                                id={`quick-approve-${acct.id}`}
+                                disabled={isBusy}
+                                onClick={() => handleDecision(acct, 'APPROVED')}
+                                className="btn-primary btn-sm flex items-center gap-1"
+                              >
+                                {isBusy ? (
+                                  <Spinner size="sm" />
+                                ) : (
+                                  <>
+                                    <CheckCircle2 className="w-3.5 h-3.5" /> Accept
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Pagination */}
+        {pagination && pagination.totalPages > 1 && (
+          <div className="flex items-center justify-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => p - 1)}
+              className="btn-secondary btn-sm disabled:opacity-40"
+            >
+              Previous
+            </button>
+            <span className="text-sm text-slate-600">
+              Page {page} of {pagination.totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={page >= pagination.totalPages}
+              onClick={() => setPage((p) => p + 1)}
+              className="btn-secondary btn-sm disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        )}
+      </section>
 
       {/* Sign-Up Information Review Modal */}
       {selectedUser && (
@@ -515,7 +619,6 @@ export default function AdminDashboardPage() {
             onClick={closeReviewModal}
           />
           <div className="relative bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden z-10">
-            {/* Modal Header */}
             <div className="px-6 py-4 border-b border-surface-border flex items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
@@ -548,7 +651,6 @@ export default function AdminDashboardPage() {
               </button>
             </div>
 
-            {/* Modal Body */}
             <div className="flex-1 overflow-y-auto px-6 py-5 flex flex-col gap-4 text-sm">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-surface-muted p-4 rounded-xl border border-surface-border">
                 <div className="flex items-start gap-2">
@@ -604,7 +706,6 @@ export default function AdminDashboardPage() {
                 </p>
               </div>
 
-              {/* Activity & Permission Info */}
               <div className="flex items-center justify-between text-xs text-slate-600 bg-slate-50 rounded-xl px-4 py-3 border border-surface-border">
                 <span className="flex items-center gap-1.5">
                   {selectedUser.role === 'WHOLESALER' ? (
@@ -626,7 +727,6 @@ export default function AdminDashboardPage() {
                 </span>
               </div>
 
-              {/* Permission Grant Summary */}
               <div className="text-xs rounded-xl p-3 bg-emerald-50 border border-emerald-200 text-emerald-900">
                 <strong>Accepting this account</strong> will allow{' '}
                 <strong>{selectedUser.profile?.businessName}</strong> to{' '}
@@ -635,7 +735,6 @@ export default function AdminDashboardPage() {
                   : 'request and place orders for farm produce directly from approved farmers.'}
               </div>
 
-              {/* Rejection Reason Input */}
               <div>
                 <label htmlFor="rejection-reason" className="label">
                   Rejection Reason / Note <span className="text-slate-400 font-normal">(optional, shown to applicant if rejected)</span>
@@ -651,7 +750,6 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
-            {/* Modal Footer Actions */}
             <div className="px-6 py-4 border-t border-surface-border bg-surface-muted flex flex-wrap items-center justify-between gap-2">
               {selectedUser.approvalStatus !== 'PENDING' ? (
                 <button
@@ -687,7 +785,7 @@ export default function AdminDashboardPage() {
                     <Spinner size="sm" />
                   ) : (
                     <>
-                      <CheckCircle2 className="w-4 h-4" /> Accept & Approve
+                      <CheckCircle2 className="w-4 h-4" /> Accept &amp; Approve
                     </>
                   )}
                 </button>
@@ -696,6 +794,7 @@ export default function AdminDashboardPage() {
           </div>
         </div>
       )}
+
       {/* Confirmation Pop-up Dialog */}
       {popupNotice && (
         <div

@@ -46,11 +46,50 @@ const USER_ADMIN_SELECT = {
 };
 
 /**
+ * Build real 4-week growth series (users registered & orders placed per week).
+ */
+function buildWeeklyGrowthSeries(users, orders, now = new Date()) {
+  const MS_PER_WEEK = 7 * 24 * 60 * 60 * 1000;
+  const buckets = [];
+  for (let i = 3; i >= 0; i -= 1) {
+    const end = new Date(now.getTime() - i * MS_PER_WEEK);
+    const start = new Date(end.getTime() - MS_PER_WEEK);
+    buckets.push({
+      label: `Week ${4 - i}`,
+      start,
+      end,
+      users: 0,
+      orders: 0,
+    });
+  }
+
+  for (const u of users || []) {
+    const created = new Date(u.createdAt);
+    const bucket = buckets.find((b) => created >= b.start && created <= b.end);
+    if (bucket) bucket.users += 1;
+  }
+  for (const o of orders || []) {
+    const created = new Date(o.createdAt);
+    const bucket = buckets.find((b) => created >= b.start && created <= b.end);
+    if (bucket) bucket.orders += 1;
+  }
+
+  return buckets.map(({ label, users: userCount, orders: orderCount }) => ({
+    label,
+    users: userCount,
+    orders: orderCount,
+  }));
+}
+
+/**
  * GET /api/v1/admin/overview
- * Summary metrics for farmers (WHOLESALER) and food vendors (RETAILER).
+ * Summary metrics for farmers (WHOLESALER) and food vendors (RETAILER),
+ * plus real sales totals, recent orders, and 4-week platform growth series.
  */
 async function getOverview(_req, res, next) {
   try {
+    const fourWeeksAgo = new Date(Date.now() - 28 * 24 * 60 * 60 * 1000);
+
     const [
       farmersPending,
       farmersApproved,
@@ -61,6 +100,10 @@ async function getOverview(_req, res, next) {
       totalProducts,
       totalOrders,
       recentPending,
+      salesAgg,
+      recentOrders,
+      recentUsersForChart,
+      recentOrdersForChart,
     ] = await Promise.all([
       prisma.user.count({ where: { role: 'WHOLESALER', approvalStatus: 'PENDING' } }),
       prisma.user.count({ where: { role: 'WHOLESALER', approvalStatus: 'APPROVED' } }),
@@ -76,10 +119,43 @@ async function getOverview(_req, res, next) {
         orderBy: { createdAt: 'desc' },
         take: 5,
       }),
+      prisma.order.aggregate
+        ? prisma.order.aggregate({
+            where: { status: { not: 'CANCELLED' } },
+            _sum: { subtotal: true },
+          })
+        : Promise.resolve({ _sum: { subtotal: 0 } }),
+      prisma.order.findMany
+        ? prisma.order.findMany({
+            select: {
+              id: true,
+              reference: true,
+              status: true,
+              subtotal: true,
+              createdAt: true,
+              retailer: { select: { profile: { select: { businessName: true } } } },
+              _count: { select: { items: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 5,
+          })
+        : Promise.resolve([]),
+      prisma.user.findMany({
+        where: { role: { in: VALID_ROLES }, createdAt: { gte: fourWeeksAgo } },
+        select: { createdAt: true },
+      }),
+      prisma.order.findMany
+        ? prisma.order.findMany({
+            where: { createdAt: { gte: fourWeeksAgo } },
+            select: { createdAt: true },
+          })
+        : Promise.resolve([]),
     ]);
 
     const farmersTotal = farmersPending + farmersApproved + farmersRejected;
     const vendorsTotal = vendorsPending + vendorsApproved + vendorsRejected;
+    const totalSales = Number(salesAgg?._sum?.subtotal || 0);
+    const growthSeries = buildWeeklyGrowthSeries(recentUsersForChart, recentOrdersForChart);
 
     res.json({
       success: true,
@@ -101,8 +177,11 @@ async function getOverview(_req, res, next) {
           pendingApprovals: farmersPending + vendorsPending,
           activeProducts: totalProducts,
           totalOrders,
+          totalSales,
         },
         recentPending,
+        recentOrders: recentOrders || [],
+        growthSeries,
       },
     });
   } catch (err) {

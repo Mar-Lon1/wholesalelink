@@ -545,28 +545,44 @@ describe('WholesaleLink API & Core Logic Tests', () => {
       assert.equal(calls, 2);
     });
 
-    test('admin getOverview returns farmer and vendor counts accurately', async () => {
+    test('admin getOverview returns farmer and vendor counts, sales, and weekly growth accurately', async () => {
       const userCounts = [2, 6, 1, 3, 4, 0];
       let idx = 0;
+      const now = new Date();
       await withStubbedModel(
         'user',
         {
           count: async () => userCounts[idx++],
-          findMany: async () => [{ id: 'p1', email: 'pending@demo.wl', role: 'WHOLESALER', approvalStatus: 'PENDING' }],
+          findMany: async () => [
+            { id: 'p1', email: 'pending@demo.wl', role: 'WHOLESALER', approvalStatus: 'PENDING', createdAt: now },
+          ],
         },
         async () => {
           await withStubbedModel('product', { count: async () => 30 }, async () => {
-            await withStubbedModel('order', { count: async () => 12 }, async () => {
-              let jsonSent = null;
-              await getAdminOverview({}, { json: (body) => { jsonSent = body; } }, (err) => { throw err; });
+            await withStubbedModel(
+              'order',
+              {
+                count: async () => 12,
+                aggregate: async () => ({ _sum: { subtotal: 4520.5 } }),
+                findMany: async () => [
+                  { id: 'o1', reference: 'WL-202611-ABCDE', status: 'COMPLETED', subtotal: 450, createdAt: now },
+                ],
+              },
+              async () => {
+                let jsonSent = null;
+                await getAdminOverview({}, { json: (body) => { jsonSent = body; } }, (err) => { throw err; });
 
-              assert.equal(jsonSent.success, true);
-              assert.deepEqual(jsonSent.data.counts.farmers, { total: 9, pending: 2, approved: 6, rejected: 1 });
-              assert.deepEqual(jsonSent.data.counts.vendors, { total: 7, pending: 3, approved: 4, rejected: 0 });
-              assert.equal(jsonSent.data.counts.pendingApprovals, 5);
-              assert.equal(jsonSent.data.counts.activeProducts, 30);
-              assert.equal(jsonSent.data.counts.totalOrders, 12);
-            });
+                assert.equal(jsonSent.success, true);
+                assert.deepEqual(jsonSent.data.counts.farmers, { total: 9, pending: 2, approved: 6, rejected: 1 });
+                assert.deepEqual(jsonSent.data.counts.vendors, { total: 7, pending: 3, approved: 4, rejected: 0 });
+                assert.equal(jsonSent.data.counts.pendingApprovals, 5);
+                assert.equal(jsonSent.data.counts.activeProducts, 30);
+                assert.equal(jsonSent.data.counts.totalOrders, 12);
+                assert.equal(jsonSent.data.counts.totalSales, 4520.5);
+                assert.equal(jsonSent.data.recentOrders.length, 1);
+                assert.equal(jsonSent.data.growthSeries.length, 4);
+              }
+            );
           });
         }
       );

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Store } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import BrandLogo from '../components/BrandLogo';
 import ErrorMessage from '../components/ErrorMessage';
 import Spinner from '../components/Spinner';
 
@@ -27,17 +27,15 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-surface-muted flex items-center justify-center px-4">
+    <div className="py-12 sm:py-16 px-4 flex items-center justify-center">
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-brand text-white mb-4">
-            <Store className="w-7 h-7" />
-          </div>
-          <h1 className="text-2xl font-bold text-slate-900">Welcome back</h1>
+        <div className="text-center mb-7 flex flex-col items-center">
+          <BrandLogo variant="light" className="mb-4" />
+          <h1 className="text-2xl font-extrabold text-slate-900">Welcome back</h1>
           <p className="text-slate-500 text-sm mt-1">Sign in to your WholesaleLink account</p>
         </div>
 
-        <div className="card p-6">
+        <div className="card p-6 sm:p-7 shadow-card">
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <ErrorMessage message={error} />
 

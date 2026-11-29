@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate, Link } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, Link } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { useCart } from './hooks/useCart';
 
-// Components
-import Navbar from './components/Navbar';
+// Layouts & Overlays
+import PublicLayout from './components/PublicLayout';
+import DashboardLayout from './components/DashboardLayout';
 import CartDrawer from './components/CartDrawer';
 import CheckoutModal from './components/CheckoutModal';
 import { PageLoader } from './components/Spinner';
@@ -25,6 +26,8 @@ import WholesalerProductsPage from './pages/WholesalerProductsPage';
 import ProductFormPage from './pages/ProductFormPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 
+const DASHBOARD_PATHS = ['/dashboard', '/my-products', '/orders', '/profile', '/admin'];
+
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
   if (loading) return <div className="min-h-screen flex items-center justify-center"><PageLoader /></div>;
@@ -36,7 +39,7 @@ function RoleRoute({ role, children }) {
   const { user, loading } = useAuth();
   if (loading) return <div className="min-h-screen flex items-center justify-center"><PageLoader /></div>;
   if (!user) return <Navigate to="/login" replace />;
-  if (user.role !== role) return <Navigate to="/dashboard" replace />;
+  if (user.role !== role) return <Navigate to={user.role === 'ADMIN' ? '/admin' : '/dashboard'} replace />;
   return children;
 }
 
@@ -48,7 +51,9 @@ function PublicAuthRoute({ children }) {
 }
 
 function AppContent() {
+  const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const { cart, addToCart, removeFromCart, updateQty, clearCart, itemCount, total } = useCart();
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -63,14 +68,18 @@ function AppContent() {
     navigate(`/orders/${createdOrder.id}`);
   }
 
-  return (
-    <div className="min-h-screen flex flex-col bg-surface-muted text-slate-800">
-      <Navbar cart={{ ...cart, itemCount, total }} onCartOpen={() => setCartOpen(true)} />
+  const isDashboardRoute =
+    DASHBOARD_PATHS.some((p) => location.pathname.startsWith(p)) ||
+    (Boolean(user) && (location.pathname.startsWith('/products') || location.pathname.startsWith('/suppliers')));
 
-      <main className="flex-1">
+  const Layout = isDashboardRoute && user ? DashboardLayout : PublicLayout;
+
+  return (
+    <>
+      <Layout cart={{ ...cart, itemCount, total }} onCartOpen={() => setCartOpen(true)}>
         <Routes>
           {/* Public / Marketplace routes */}
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<HomePage onAddToCart={addToCart} />} />
           <Route
             path="/login"
             element={
@@ -193,9 +202,9 @@ function AppContent() {
             }
           />
         </Routes>
-      </main>
+      </Layout>
 
-      {/* Cart Drawer for Retailers */}
+      {/* Cart Drawer for Approved Retailers */}
       {cartOpen && (
         <CartDrawer
           cart={{ ...cart, itemCount, total }}
@@ -216,17 +225,7 @@ function AppContent() {
           onOrderPlaced={handleOrderPlaced}
         />
       )}
-
-      {/* Footer */}
-      <footer className="bg-white border-t border-surface-border py-6 px-4 text-center text-xs text-slate-400">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>WholesaleLink © 2026 — Connecting Ghanaian Food Vendors & Farmers of Fresh Farm Produce</span>
-          <span className="text-amber-700/80 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">
-            Demo Marketplace (Direct Kitchen & Farm Fulfillment)
-          </span>
-        </div>
-      </footer>
-    </div>
+    </>
   );
 }
 

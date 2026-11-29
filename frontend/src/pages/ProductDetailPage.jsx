@@ -6,6 +6,7 @@ import ApprovalBanner from '../components/ApprovalBanner';
 import { PageLoader } from '../components/Spinner';
 import ErrorMessage from '../components/ErrorMessage';
 import { useAuth } from '../context/AuthContext';
+import { getProductImage } from '../utils/produceImages';
 
 export default function ProductDetailPage({ onAddToCart, onCartOpen }) {
   const { id } = useParams();
@@ -57,7 +58,15 @@ export default function ProductDetailPage({ onAddToCart, onCartOpen }) {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Product Info */}
-        <div className="card p-6 flex flex-col gap-4">
+        <div className="card overflow-hidden flex flex-col">
+          <div className="aspect-[16/10] bg-cream overflow-hidden border-b border-surface-border">
+            <img
+              src={getProductImage(product)}
+              alt={product.name}
+              className="w-full h-full object-cover"
+            />
+          </div>
+          <div className="p-6 flex flex-col gap-4">
           <div>
             <span className="badge bg-primary-50 text-primary-700 mb-2">{product.category}</span>
             <h1 className="text-xl font-bold text-slate-900">{product.name}</h1>
@@ -118,6 +127,7 @@ export default function ProductDetailPage({ onAddToCart, onCartOpen }) {
               </button>
             </div>
           )}
+          </div>
         </div>
 
         {/* Supplier Info */}
