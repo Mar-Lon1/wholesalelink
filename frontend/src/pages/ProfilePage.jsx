@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Building, Mail, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { usersAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import ApprovalBanner from '../components/ApprovalBanner';
 import { PageLoader } from '../components/Spinner';
 import ErrorMessage from '../components/ErrorMessage';
 import Spinner from '../components/Spinner';
@@ -75,9 +76,12 @@ export default function ProfilePage() {
   if (loading) return <div className="page-container"><PageLoader /></div>;
 
   const isWholesaler = user?.role === 'WHOLESALER';
+  const isAdmin = user?.role === 'ADMIN';
 
   return (
     <div className="page-container max-w-2xl flex flex-col gap-6">
+      <ApprovalBanner />
+
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Business Profile</h1>
@@ -102,7 +106,12 @@ export default function ProfilePage() {
 
         <div className="flex items-center gap-2">
           <span className="badge bg-white/20 text-white text-xs px-3 py-1 font-semibold flex items-center gap-1">
-            <ShieldCheck className="w-3.5 h-3.5" /> {isWholesaler ? 'Farmer / Produce Wholesaler' : 'Food Vendor / Kitchen Account'}
+            <ShieldCheck className="w-3.5 h-3.5" />{' '}
+            {isAdmin
+              ? 'Platform Administrator'
+              : isWholesaler
+              ? 'Farmer / Produce Wholesaler'
+              : 'Food Vendor / Kitchen Account'}
           </span>
         </div>
       </div>

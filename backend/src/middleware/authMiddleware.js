@@ -21,6 +21,9 @@ async function authenticate(req, res, next) {
         id: true,
         email: true,
         role: true,
+        approvalStatus: true,
+        rejectionReason: true,
+        reviewedAt: true,
         profile: {
           select: {
             businessName: true,
@@ -33,6 +36,10 @@ async function authenticate(req, res, next) {
 
     if (!user) {
       return res.status(401).json({ success: false, message: 'User not found' });
+    }
+
+    if (user.profile && user.profile.active === false) {
+      return res.status(403).json({ success: false, message: 'Account is deactivated' });
     }
 
     req.user = user;
@@ -60,4 +67,41 @@ function requireRole(...roles) {
   };
 }
 
-module.exports = { authenticate, requireRole };
+/**
+ * Middleware: require that a farmer (WHOLESALER) or food vendor (RETAILER)
+ * has been approved by an administrator before performing marketplace actions.
+ */
+function requireApproved(req, res, next) {
+  if (!req.user) {
+    return res.status(401).json({ success: false, message: 'Not authenticated' });
+  }
+  if (req.user.role === 'ADMIN') {
+    return next();
+  }
+  if (req.user.approvalStatus !== 'APPROVED') {
+    if (req.user.approvalStatus === 'REJECTED') {
+      const reasonSuffix = req.user.rejectionReason ? ` Reason: ${req.user.rejectionReason}` : '';
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_REJECTED',
+        message: `Your account application was not approved.${reasonSuffix}`,
+      });
+    }
+
+    const actionText =
+      req.user.role === 'WHOLESALER'
+        ? 'post or manage farm produce'
+        : req.user.role === 'RETAILER'
+        ? 'request farm produce'
+        : 'perform this action';
+
+    return res.status(403).json({
+      success: false,
+      code: 'ACCOUNT_PENDING_APPROVAL',
+      message: `Your account is pending admin approval before you can ${actionText}.`,
+    });
+  }
+  next();
+}
+
+module.exports = { authenticate, requireRole, requireApproved };

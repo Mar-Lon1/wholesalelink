@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { Package, ClipboardList, Plus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ordersAPI, productsAPI } from '../services/api';
 import OrderCard from '../components/OrderCard';
+import ApprovalBanner from '../components/ApprovalBanner';
 import { PageLoader } from '../components/Spinner';
 import ErrorMessage from '../components/ErrorMessage';
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  if (user?.role === 'ADMIN') return <Navigate to="/admin" replace />;
   const isWholesaler = user?.role === 'WHOLESALER';
 
   return isWholesaler ? <WholesalerDashboard /> : <RetailerDashboard />;
@@ -31,6 +33,8 @@ function RetailerDashboard() {
 
   return (
     <div className="page-container flex flex-col gap-6">
+      <ApprovalBanner />
+
       <div>
         <h1 className="text-2xl font-bold text-slate-900">
           Welcome, {user?.profile?.businessName || 'Food Vendor'}
@@ -117,9 +121,12 @@ function WholesalerDashboard() {
 
   const pendingOrders = orders.filter((o) => o.status === 'PENDING');
   const activeProducts = products.filter((p) => p.active);
+  const isApproved = user?.approvalStatus === 'APPROVED';
 
   return (
     <div className="page-container flex flex-col gap-6">
+      <ApprovalBanner />
+
       <div>
         <h1 className="text-2xl font-bold text-slate-900">
           {user?.profile?.businessName || 'Farm Depot Dashboard'}
@@ -145,9 +152,15 @@ function WholesalerDashboard() {
         </div>
         <div className="card p-4 flex flex-col justify-between">
           <p className="text-xs text-slate-500 font-medium">Quick action</p>
-          <Link to="/my-products/new" id="add-product-cta" className="btn-primary btn-sm mt-1 self-start">
-            <Plus className="w-4 h-4" /> Post New Harvest
-          </Link>
+          {isApproved ? (
+            <Link to="/my-products/new" id="add-product-cta" className="btn-primary btn-sm mt-1 self-start">
+              <Plus className="w-4 h-4" /> Post New Harvest
+            </Link>
+          ) : (
+            <span className="text-xs text-amber-700 font-medium mt-1">
+              Posting unlocks after admin approval
+            </span>
+          )}
         </div>
       </div>
 

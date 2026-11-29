@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { MapPin, Phone, Package, ArrowLeft } from 'lucide-react';
 import { productsAPI } from '../services/api';
+import ApprovalBanner from '../components/ApprovalBanner';
 import { PageLoader } from '../components/Spinner';
 import ErrorMessage from '../components/ErrorMessage';
 import { useAuth } from '../context/AuthContext';
@@ -44,9 +45,12 @@ export default function ProductDetailPage({ onAddToCart, onCartOpen }) {
   if (!product) return null;
 
   const supplier = product.wholesaler?.profile;
+  const canOrder = user?.role === 'RETAILER' && user?.approvalStatus === 'APPROVED';
 
   return (
     <div className="page-container flex flex-col gap-6 max-w-4xl">
+      <ApprovalBanner />
+
       <Link to="/products" className="flex items-center gap-1 text-sm text-brand hover:underline">
         <ArrowLeft className="w-4 h-4" /> Back to catalogue
       </Link>
@@ -74,7 +78,7 @@ export default function ProductDetailPage({ onAddToCart, onCartOpen }) {
             </div>
           </dl>
 
-          {user?.role === 'RETAILER' && (
+          {canOrder && (
             <div className="flex flex-col gap-2 mt-2">
               <div className="flex items-center gap-2">
                 <label htmlFor="product-qty" className="label shrink-0 mb-0">Quantity ({product.unit})</label>

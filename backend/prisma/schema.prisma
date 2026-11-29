@@ -13,6 +13,13 @@ datasource db {
 enum Role {
   RETAILER
   WHOLESALER
+  ADMIN
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 enum OrderStatus {
@@ -36,16 +43,22 @@ enum DeliveryMethod {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  passwordHash String
-  role         Role
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id              String         @id @default(cuid())
+  email           String         @unique
+  passwordHash    String
+  role            Role
+  approvalStatus  ApprovalStatus @default(PENDING)
+  reviewedAt      DateTime?
+  reviewedById    String?
+  rejectionReason String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
 
   profile  Profile?
   orders   Order[]
   products Product[]
+
+  @@index([role, approvalStatus])
 }
 
 model Profile {

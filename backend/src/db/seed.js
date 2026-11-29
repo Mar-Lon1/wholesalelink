@@ -21,14 +21,39 @@ async function main() {
   await prisma.user.deleteMany();
 
   const HASH = await bcrypt.hash('Password123!', 12);
+  const ADMIN_HASH = await bcrypt.hash('Admin123!', 12);
+  const approvedAt = new Date();
 
-  // ── WHOLESALERS / FARMERS / AGGREGATORS ───────────────────────────────────
+  // ── ADMIN ACCOUNT ─────────────────────────────────────────────────────────
+  const adminUser = await prisma.user.create({
+    data: {
+      email: 'admin@demo.wl',
+      passwordHash: ADMIN_HASH,
+      role: 'ADMIN',
+      approvalStatus: 'APPROVED',
+      reviewedAt: approvedAt,
+      profile: {
+        create: {
+          businessName: 'WholesaleLink Administration',
+          contactName: 'Kofi Mensah (Platform Admin)',
+          phone: '024 000 0000',
+          location: 'Accra Central, Ghana',
+          description: 'Platform administrator overseeing farmer and food vendor onboarding.',
+        },
+      },
+    },
+  });
+
+  // ── WHOLESALERS / FARMERS / AGGREGATORS (APPROVED) ────────────────────────
   const [accraFresh, techimanYam, easternPlantain, agyeiGrains, kponeLivestock, adaOrchards] = await Promise.all([
     prisma.user.create({
       data: {
         email: 'accrafreshproduce@demo.wl',
         passwordHash: HASH,
         role: 'WHOLESALER',
+        approvalStatus: 'APPROVED',
+        reviewedAt: approvedAt,
+        reviewedById: adminUser.id,
         profile: {
           create: {
             businessName: 'Accra Fresh Produce & Farm Hub',
@@ -47,6 +72,9 @@ async function main() {
         email: 'techimanyam@demo.wl',
         passwordHash: HASH,
         role: 'WHOLESALER',
+        approvalStatus: 'APPROVED',
+        reviewedAt: approvedAt,
+        reviewedById: adminUser.id,
         profile: {
           create: {
             businessName: 'Techiman Tuber & Yam Cooperative',
@@ -65,6 +93,9 @@ async function main() {
         email: 'easternplantain@demo.wl',
         passwordHash: HASH,
         role: 'WHOLESALER',
+        approvalStatus: 'APPROVED',
+        reviewedAt: approvedAt,
+        reviewedById: adminUser.id,
         profile: {
           create: {
             businessName: 'Eastern Plantain & Leafy Greens Co-op',
@@ -83,6 +114,9 @@ async function main() {
         email: 'agyeitrading@demo.wl',
         passwordHash: HASH,
         role: 'WHOLESALER',
+        approvalStatus: 'APPROVED',
+        reviewedAt: approvedAt,
+        reviewedById: adminUser.id,
         profile: {
           create: {
             businessName: 'Agyei Grains & Artisanal Palm Oil Hub',
@@ -101,6 +135,9 @@ async function main() {
         email: 'kponelivestock@demo.wl',
         passwordHash: HASH,
         role: 'WHOLESALER',
+        approvalStatus: 'APPROVED',
+        reviewedAt: approvedAt,
+        reviewedById: adminUser.id,
         profile: {
           create: {
             businessName: 'Kpone & Amrahia Livestock, Poultry & Dairy Hub',
@@ -119,6 +156,9 @@ async function main() {
         email: 'adaorchards@demo.wl',
         passwordHash: HASH,
         role: 'WHOLESALER',
+        approvalStatus: 'APPROVED',
+        reviewedAt: approvedAt,
+        reviewedById: adminUser.id,
         profile: {
           create: {
             businessName: 'Ada & Nsawam Valley Fresh Orchards',
@@ -134,13 +174,16 @@ async function main() {
     }),
   ]);
 
-  // ── RETAILERS / FOOD VENDORS ──────────────────────────────────────────────
+  // ── RETAILERS / FOOD VENDORS (APPROVED) ───────────────────────────────────
   const [amasChopBar, bukomKitchen] = await Promise.all([
     prisma.user.create({
       data: {
         email: 'retailer1@demo.wl',
         passwordHash: HASH,
         role: 'RETAILER',
+        approvalStatus: 'APPROVED',
+        reviewedAt: approvedAt,
+        reviewedById: adminUser.id,
         profile: {
           create: {
             businessName: "Ama's Traditional Chop Bar",
@@ -157,6 +200,9 @@ async function main() {
         email: 'retailer2@demo.wl',
         passwordHash: HASH,
         role: 'RETAILER',
+        approvalStatus: 'APPROVED',
+        reviewedAt: approvedAt,
+        reviewedById: adminUser.id,
         profile: {
           create: {
             businessName: 'Bukom Street Food Kitchen & Grills',
@@ -164,6 +210,47 @@ async function main() {
             phone: '024 200 0002',
             location: 'Osu Oxford Street, Accra',
             description: 'High-volume Ghanaian street food kitchen and restaurant serving grilled tilapia, banku, and jollof.',
+          },
+        },
+      },
+    }),
+  ]);
+
+  // ── PENDING SIGN-UP APPLICATIONS (AWAITING ADMIN REVIEW) ──────────────────
+  await Promise.all([
+    prisma.user.create({
+      data: {
+        email: 'voltaproduce@demo.wl',
+        passwordHash: HASH,
+        role: 'WHOLESALER',
+        approvalStatus: 'PENDING',
+        profile: {
+          create: {
+            businessName: 'Volta Valley Shallot & Pepper Growers',
+            supplierType: 'Shallots, Chili Peppers & Okra Cooperative',
+            contactName: 'Selorm Agbeko',
+            phone: '024 300 0001',
+            location: 'Keta & Anloga, Volta Region',
+            description:
+              'Cooperative of 25 smallholder farms supplying fresh Anloga shallots, green okra, and red peppers twice weekly to Accra kitchens.',
+          },
+        },
+      },
+    }),
+    prisma.user.create({
+      data: {
+        email: 'cantonmentscaterers@demo.wl',
+        passwordHash: HASH,
+        role: 'RETAILER',
+        approvalStatus: 'PENDING',
+        profile: {
+          create: {
+            businessName: 'Cantonments Corporate Kitchen & Catering',
+            contactName: 'Nana Yaa Boateng',
+            phone: '024 300 0002',
+            location: 'Cantonments, Accra',
+            description:
+              'Corporate lunch caterer preparing 350+ daily Ghanaian rice, stew, and plantain meal packs for offices in Airport City and Cantonments.',
           },
         },
       },
@@ -623,8 +710,10 @@ async function main() {
   }
 
   console.log('✅ Fresh Farm Produce, Poultry, Butchery, Dairy & Fruits seed complete!');
-  console.log('\n📋 Demo accounts for Food Vendors & Farm Produce Wholesalers:');
-  console.log('   Farmers / Produce Wholesalers:');
+  console.log('\n📋 Demo accounts for Admin, Food Vendors & Farm Produce Wholesalers:');
+  console.log('   Admin:');
+  console.log('     admin@demo.wl               | Admin123!    (WholesaleLink Administration)');
+  console.log('   Farmers / Produce Wholesalers (Approved):');
   console.log('     accrafreshproduce@demo.wl   | Password123! (Accra Fresh Farm Produce Hub)');
   console.log('     techimanyam@demo.wl         | Password123! (Techiman Yam & Tuber Co-op)');
   console.log('     easternplantain@demo.wl     | Password123! (Eastern Plantain & Greens Co-op)');
@@ -634,6 +723,9 @@ async function main() {
   console.log('   Food Vendors / Restaurants:');
   console.log("     retailer1@demo.wl           | Password123! (Ama's Traditional Chop Bar)");
   console.log('     retailer2@demo.wl           | Password123! (Bukom Street Food Kitchen & Grills)');
+  console.log('   Pending Sign-Up Applications (Awaiting Admin Review):');
+  console.log('     voltaproduce@demo.wl        | Password123! (Volta Valley Shallot & Pepper Growers — Farmer)');
+  console.log('     cantonmentscaterers@demo.wl | Password123! (Cantonments Corporate Kitchen — Vendor)');
 }
 
 main()

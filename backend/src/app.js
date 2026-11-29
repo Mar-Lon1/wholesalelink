@@ -3,7 +3,8 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
-const { errorHandler, notFound } = require('./middleware/errorMiddleware');
+const rateLimit = require('express-rate-limit');
+const { errorHandler, notFound, createError } = require('./middleware/errorMiddleware');
 
 // Route modules
 const authRoutes = require('./modules/auth/auth.routes');
@@ -11,8 +12,12 @@ const userRoutes = require('./modules/users/users.routes');
 const supplierRoutes = require('./modules/suppliers/suppliers.routes');
 const productRoutes = require('./modules/products/products.routes');
 const orderRoutes = require('./modules/orders/orders.routes');
+const adminRoutes = require('./modules/admin/admin.routes');
 
 const app = express();
+
+// Trust first proxy (required on Render / cloud reverse proxies for accurate rate-limit IPs)
+app.set('trust proxy', 1);
 
 // Security headers
 app.use(helmet());
@@ -20,35 +25,57 @@ app.use(helmet());
 // CORS — credentials mode required for HttpOnly cookies
 const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173,http://localhost:5174,http://localhost:5175')
   .split(',')
-  .map((o) => o.trim());
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+// Optional strict preview pattern scoped ONLY to your exact Vercel project slug
+const vercelProjectSlug = (process.env.VERCEL_PROJECT_SLUG || '').trim();
+const escapedVercelSlug = vercelProjectSlug.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const allowedVercelPreviewRegex = escapedVercelSlug
+  ? new RegExp(`^https:\\/\\/${escapedVercelSlug}(?:-[a-z0-9-]+)?\\.vercel\\.app$`, 'i')
+  : null;
+
+function isOriginAllowed(origin) {
+  if (!origin) return true; // Mobile apps, curl, or server-to-server requests
+  const normalized = origin.replace(/\/+$/, '');
+
+  if (allowedOrigins.includes(normalized)) return true;
+
+  if (allowedVercelPreviewRegex && allowedVercelPreviewRegex.test(normalized)) {
+    return true;
+  }
+
+  // In development allow any localhost / 127.0.0.1 port
+  if (process.env.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalized)) {
+    return true;
+  }
+
+  return false;
+}
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps, curl, or server-to-server)
-      if (!origin) return callback(null, true);
-
-      // Check allowed origins list
-      if (allowedOrigins.includes(origin)) return callback(null, true);
-
-      // Allow any Vercel deployment (*.vercel.app)
-      if (origin.endsWith('.vercel.app')) return callback(null, true);
-
-      // In development allow any localhost / 127.0.0.1 port
-      if (process.env.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
-        return callback(null, true);
-      }
-
-      callback(new Error(`CORS: origin ${origin} not allowed`));
+      if (isOriginAllowed(origin)) return callback(null, true);
+      callback(createError(403, 'CORS: origin not allowed'));
     },
     credentials: true,
   })
 );
 
+// Global API rate limiter (200 requests per 15 min per IP)
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 200,
+  message: { success: false, message: 'Too many requests, please try again later' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
 // Body parsing
 app.use(express.json({ limit: '10kb' }));
-app.use(express.urlencoded({ extended: true }));
-app.use(cookieParser());
+app.use(express.urlencoded({ extended: true, limit: '10kb' }));
+app.use(cookieParser(process.env.COOKIE_SECRET));
 
 // Root info endpoint (unauthenticated)
 app.get('/', (_req, res) => {
@@ -65,6 +92,7 @@ app.get('/', (_req, res) => {
       suppliers: '/api/v1/suppliers',
       products: '/api/v1/products',
       orders: '/api/v1/orders',
+      admin: '/api/v1/admin',
     },
   });
 });
@@ -75,11 +103,13 @@ app.get('/health', (_req, res) => {
 });
 
 // API routes
+app.use('/api/v1', apiLimiter);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/suppliers', supplierRoutes);
 app.use('/api/v1/products', productRoutes);
 app.use('/api/v1/orders', orderRoutes);
+app.use('/api/v1/admin', adminRoutes);
 
 // Error handling
 app.use(notFound);

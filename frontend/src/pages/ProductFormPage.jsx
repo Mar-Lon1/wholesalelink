@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, Save } from 'lucide-react';
 import { productsAPI } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import ApprovalBanner from '../components/ApprovalBanner';
 import { PageLoader } from '../components/Spinner';
 import ErrorMessage from '../components/ErrorMessage';
 import Spinner from '../components/Spinner';
@@ -44,8 +46,10 @@ const UNIT_PRESETS = [
 
 export default function ProductFormPage() {
   const { id } = useParams();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const isEditing = Boolean(id);
+  const isApproved = user?.approvalStatus === 'APPROVED';
 
   const [form, setForm] = useState({
     name: '',
@@ -163,6 +167,8 @@ export default function ProductFormPage() {
 
   return (
     <div className="page-container max-w-2xl flex flex-col gap-6">
+      <ApprovalBanner />
+
       {/* Back Link */}
       <Link to="/my-products" className="flex items-center gap-1.5 text-sm text-brand font-medium hover:underline">
         <ArrowLeft className="w-4 h-4" /> Back to listings
@@ -360,8 +366,8 @@ export default function ProductFormPage() {
             <button
               id="save-product-btn"
               type="submit"
-              disabled={submitting}
-              className="btn-primary min-w-[130px]"
+              disabled={submitting || !isApproved}
+              className="btn-primary min-w-[130px] disabled:opacity-50"
             >
               {submitting ? (
                 <>

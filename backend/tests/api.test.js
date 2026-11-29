@@ -2,9 +2,41 @@ require('dotenv').config();
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
 const jwt = require('../src/config/jwt');
-const { requireRole } = require('../src/middleware/authMiddleware');
+const prisma = require('../src/config/prisma');
+const { authenticate, requireRole, requireApproved } = require('../src/middleware/authMiddleware');
 const { createError } = require('../src/middleware/errorMiddleware');
+const { register } = require('../src/modules/auth/auth.controller');
+const {
+  getOverview: getAdminOverview,
+  listUsers: listAdminUsers,
+  updateUserApproval,
+} = require('../src/modules/admin/admin.controller');
+const {
+  createOrder,
+  getOrders,
+  updateOrderStatus,
+  generateOrderRef,
+  parsePositiveInt,
+} = require('../src/modules/orders/orders.controller');
 const app = require('../src/app');
+
+function withStubbedModel(modelName, stub, fn) {
+  const originalDescriptor = Object.getOwnPropertyDescriptor(prisma, modelName);
+  Object.defineProperty(prisma, modelName, {
+    value: stub,
+    configurable: true,
+    writable: true,
+  });
+  return Promise.resolve()
+    .then(fn)
+    .finally(() => {
+      if (originalDescriptor) {
+        Object.defineProperty(prisma, modelName, originalDescriptor);
+      } else {
+        delete prisma[modelName];
+      }
+    });
+}
 
 describe('WholesaleLink API & Core Logic Tests', () => {
   describe('Health Endpoint', () => {
@@ -196,6 +228,417 @@ describe('WholesaleLink API & Core Logic Tests', () => {
       const err = createError(400, 'Minimum order quantity not met');
       assert.equal(err.statusCode, 400);
       assert.equal(err.message, 'Minimum order quantity not met');
+    });
+  });
+
+  describe('Security Hardening & Regression Tests', () => {
+    test('trust proxy is configured for reverse-proxy IP rate limiting', () => {
+      assert.equal(app.get('trust proxy'), 1);
+    });
+
+    test('CORS rejects untrusted *.vercel.app origins with 403', async () => {
+      const server = app.listen(0);
+      const port = server.address().port;
+
+      try {
+        const res = await fetch(`http://localhost:${port}/health`, {
+          headers: { Origin: 'https://evil-attacker.vercel.app' },
+        });
+        const json = await res.json();
+        assert.equal(res.status, 403);
+        assert.equal(json.success, false);
+        assert.equal(res.headers.get('access-control-allow-origin'), null);
+      } finally {
+        server.close();
+      }
+    });
+
+    test('CORS allows configured localhost origin and /api/v1 sets rate-limit headers', async () => {
+      const server = app.listen(0);
+      const port = server.address().port;
+
+      try {
+        const res = await fetch(`http://localhost:${port}/api/v1/auth/me`, {
+          headers: { Origin: 'http://localhost:5173' },
+        });
+        assert.equal(res.status, 401);
+        assert.equal(res.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+        assert.ok(res.headers.get('ratelimit-limit'), 'Expected standard RateLimit-Limit header');
+      } finally {
+        server.close();
+      }
+    });
+
+    test('updateOrderStatus blocks IDOR: retailer cannot cancel another retailer order', async () => {
+      await withStubbedModel(
+        'order',
+        {
+          findUnique: async () => ({
+            id: 'order_1',
+            retailerId: 'retailer_owner',
+            wholesalerId: 'wholesaler_1',
+            status: 'PENDING',
+            items: [],
+          }),
+        },
+        async () => {
+          let forwardedErr = null;
+          const req = {
+            params: { id: 'order_1' },
+            body: { status: 'CANCELLED' },
+            user: { id: 'retailer_attacker', role: 'RETAILER' },
+          };
+          const res = { json: () => {} };
+
+          await updateOrderStatus(req, res, (err) => {
+            forwardedErr = err;
+          });
+
+          assert.ok(forwardedErr, 'Expected authorization error');
+          assert.equal(forwardedErr.statusCode, 403);
+        }
+      );
+    });
+
+    test('updateOrderStatus blocks IDOR: wholesaler cannot update another wholesaler order', async () => {
+      await withStubbedModel(
+        'order',
+        {
+          findUnique: async () => ({
+            id: 'order_1',
+            retailerId: 'retailer_1',
+            wholesalerId: 'wholesaler_owner',
+            status: 'PENDING',
+            items: [],
+          }),
+        },
+        async () => {
+          let forwardedErr = null;
+          const req = {
+            params: { id: 'order_1' },
+            body: { status: 'CONFIRMED' },
+            user: { id: 'wholesaler_attacker', role: 'WHOLESALER' },
+          };
+          const res = { json: () => {} };
+
+          await updateOrderStatus(req, res, (err) => {
+            forwardedErr = err;
+          });
+
+          assert.ok(forwardedErr, 'Expected authorization error');
+          assert.equal(forwardedErr.statusCode, 403);
+        }
+      );
+    });
+
+    test('authenticate rejects deactivated accounts with 403', async () => {
+      const token = jwt.signToken({ id: 'inactive_user', role: 'RETAILER' });
+      await withStubbedModel(
+        'user',
+        {
+          findUnique: async () => ({
+            id: 'inactive_user',
+            email: 'inactive@demo.wl',
+            role: 'RETAILER',
+            profile: { businessName: 'Old Shop', location: 'Accra', active: false },
+          }),
+        },
+        async () => {
+          let statusSent = null;
+          let jsonSent = null;
+          let nextCalled = false;
+
+          const req = { cookies: { wl_token: token }, headers: {} };
+          const res = {
+            status(code) {
+              statusSent = code;
+              return this;
+            },
+            json(body) {
+              jsonSent = body;
+            },
+          };
+
+          await authenticate(req, res, () => {
+            nextCalled = true;
+          });
+
+          assert.equal(nextCalled, false);
+          assert.equal(statusSent, 403);
+          assert.equal(jsonSent.success, false);
+        }
+      );
+    });
+
+    test('getOrders rejects invalid status query filter with 400', async () => {
+      let forwardedErr = null;
+      const req = {
+        query: { status: 'INVALID_STATUS' },
+        user: { id: 'retailer_1', role: 'RETAILER' },
+      };
+
+      await getOrders(req, { json: () => {} }, (err) => {
+        forwardedErr = err;
+      });
+
+      assert.ok(forwardedErr);
+      assert.equal(forwardedErr.statusCode, 400);
+    });
+
+    test('createOrder rejects duplicate productId items with 400', async () => {
+      let forwardedErr = null;
+      const req = {
+        body: {
+          wholesalerId: 'w_1',
+          items: [
+            { productId: 'prod_1', quantity: 2 },
+            { productId: 'prod_1', quantity: 3 },
+          ],
+        },
+        user: { id: 'retailer_1', role: 'RETAILER' },
+      };
+
+      await createOrder(req, { status: () => ({ json: () => {} }) }, (err) => {
+        forwardedErr = err;
+      });
+
+      assert.ok(forwardedErr);
+      assert.equal(forwardedErr.statusCode, 400);
+    });
+
+    test('generateOrderRef uses cryptographic randomness and matches WL-YYYYMM-XXXXX', () => {
+      const refRegex = /^WL-\d{6}-[A-Z0-9]{5}$/;
+      const refs = new Set();
+      for (let i = 0; i < 20; i += 1) {
+        const ref = generateOrderRef();
+        assert.ok(refRegex.test(ref), `Reference ${ref} should match format`);
+        refs.add(ref);
+      }
+      assert.ok(refs.size > 1, 'Generated references should not be static');
+    });
+
+    test('parsePositiveInt safely handles NaN, negative, and oversized inputs', () => {
+      assert.equal(parsePositiveInt('abc', 1), 1);
+      assert.equal(parsePositiveInt('-10', 1), 1);
+      assert.equal(parsePositiveInt('0', 20, 50), 20);
+      assert.equal(parsePositiveInt('999', 20, 50), 50);
+      assert.equal(parsePositiveInt('15', 20, 50), 15);
+    });
+  });
+
+  describe('Admin Oversight & Account Approval Workflow', () => {
+    test('Public registration rejects self-registration with ADMIN role', async () => {
+      let forwardedErr = null;
+      const req = {
+        body: {
+          email: 'hacker@demo.wl',
+          password: 'Password123!',
+          role: 'ADMIN',
+          businessName: 'Fake Admin',
+          contactName: 'Bad Actor',
+          phone: '0240000000',
+          location: 'Accra',
+        },
+      };
+
+      await register(req, { status: () => ({ json: () => {} }) }, (err) => {
+        forwardedErr = err;
+      });
+
+      assert.ok(forwardedErr, 'Expected Zod validation error');
+      assert.equal(forwardedErr.name, 'ZodError');
+    });
+
+    test('requireApproved blocks PENDING farmer from posting farm produce', () => {
+      let statusSent = null;
+      let jsonSent = null;
+      let nextCalled = false;
+
+      const req = { user: { id: 'f1', role: 'WHOLESALER', approvalStatus: 'PENDING' } };
+      const res = {
+        status(code) {
+          statusSent = code;
+          return this;
+        },
+        json(body) {
+          jsonSent = body;
+        },
+      };
+
+      requireApproved(req, res, () => {
+        nextCalled = true;
+      });
+
+      assert.equal(nextCalled, false);
+      assert.equal(statusSent, 403);
+      assert.equal(jsonSent.code, 'ACCOUNT_PENDING_APPROVAL');
+      assert.ok(jsonSent.message.includes('post or manage farm produce'));
+    });
+
+    test('requireApproved blocks PENDING vendor from requesting farm produce', () => {
+      let statusSent = null;
+      let jsonSent = null;
+      let nextCalled = false;
+
+      const req = { user: { id: 'v1', role: 'RETAILER', approvalStatus: 'PENDING' } };
+      const res = {
+        status(code) {
+          statusSent = code;
+          return this;
+        },
+        json(body) {
+          jsonSent = body;
+        },
+      };
+
+      requireApproved(req, res, () => {
+        nextCalled = true;
+      });
+
+      assert.equal(nextCalled, false);
+      assert.equal(statusSent, 403);
+      assert.equal(jsonSent.code, 'ACCOUNT_PENDING_APPROVAL');
+      assert.ok(jsonSent.message.includes('request farm produce'));
+    });
+
+    test('requireApproved blocks REJECTED account and includes admin rejection reason', () => {
+      let statusSent = null;
+      let jsonSent = null;
+      let nextCalled = false;
+
+      const req = {
+        user: {
+          id: 'v2',
+          role: 'RETAILER',
+          approvalStatus: 'REJECTED',
+          rejectionReason: 'Invalid phone number',
+        },
+      };
+      const res = {
+        status(code) {
+          statusSent = code;
+          return this;
+        },
+        json(body) {
+          jsonSent = body;
+        },
+      };
+
+      requireApproved(req, res, () => {
+        nextCalled = true;
+      });
+
+      assert.equal(nextCalled, false);
+      assert.equal(statusSent, 403);
+      assert.equal(jsonSent.code, 'ACCOUNT_REJECTED');
+      assert.ok(jsonSent.message.includes('Invalid phone number'));
+    });
+
+    test('requireApproved allows APPROVED users and ADMIN accounts', () => {
+      let calls = 0;
+      requireApproved({ user: { id: 'f2', role: 'WHOLESALER', approvalStatus: 'APPROVED' } }, {}, () => {
+        calls += 1;
+      });
+      requireApproved({ user: { id: 'a1', role: 'ADMIN', approvalStatus: 'PENDING' } }, {}, () => {
+        calls += 1;
+      });
+      assert.equal(calls, 2);
+    });
+
+    test('admin getOverview returns farmer and vendor counts accurately', async () => {
+      const userCounts = [2, 6, 1, 3, 4, 0];
+      let idx = 0;
+      await withStubbedModel(
+        'user',
+        {
+          count: async () => userCounts[idx++],
+          findMany: async () => [{ id: 'p1', email: 'pending@demo.wl', role: 'WHOLESALER', approvalStatus: 'PENDING' }],
+        },
+        async () => {
+          await withStubbedModel('product', { count: async () => 30 }, async () => {
+            await withStubbedModel('order', { count: async () => 12 }, async () => {
+              let jsonSent = null;
+              await getAdminOverview({}, { json: (body) => { jsonSent = body; } }, (err) => { throw err; });
+
+              assert.equal(jsonSent.success, true);
+              assert.deepEqual(jsonSent.data.counts.farmers, { total: 9, pending: 2, approved: 6, rejected: 1 });
+              assert.deepEqual(jsonSent.data.counts.vendors, { total: 7, pending: 3, approved: 4, rejected: 0 });
+              assert.equal(jsonSent.data.counts.pendingApprovals, 5);
+              assert.equal(jsonSent.data.counts.activeProducts, 30);
+              assert.equal(jsonSent.data.counts.totalOrders, 12);
+            });
+          });
+        }
+      );
+    });
+
+    test('admin updateUserApproval accepts a pending farmer and blocks modifying ADMIN accounts', async () => {
+      await withStubbedModel(
+        'user',
+        {
+          findUnique: async ({ where }) =>
+            where.id === 'admin_other'
+              ? { id: 'admin_other', role: 'ADMIN', approvalStatus: 'APPROVED' }
+              : { id: 'farmer_pending', role: 'WHOLESALER', approvalStatus: 'PENDING' },
+          update: async ({ data }) => ({
+            id: 'farmer_pending',
+            role: 'WHOLESALER',
+            approvalStatus: data.approvalStatus,
+            rejectionReason: data.rejectionReason,
+            reviewedById: data.reviewedById,
+          }),
+        },
+        async () => {
+          // 1. Approving a farmer succeeds
+          let approvedResp = null;
+          await updateUserApproval(
+            {
+              params: { id: 'farmer_pending' },
+              body: { status: 'APPROVED' },
+              user: { id: 'admin_1', role: 'ADMIN' },
+            },
+            { json: (body) => { approvedResp = body; } },
+            (err) => { throw err; }
+          );
+          assert.equal(approvedResp.success, true);
+          assert.equal(approvedResp.data.user.approvalStatus, 'APPROVED');
+          assert.equal(approvedResp.data.user.reviewedById, 'admin_1');
+
+          // 2. Modifying another ADMIN is forbidden
+          let adminErr = null;
+          await updateUserApproval(
+            {
+              params: { id: 'admin_other' },
+              body: { status: 'REJECTED' },
+              user: { id: 'admin_1', role: 'ADMIN' },
+            },
+            { json: () => {} },
+            (err) => { adminErr = err; }
+          );
+          assert.ok(adminErr);
+          assert.equal(adminErr.statusCode, 403);
+        }
+      );
+    });
+
+    test('admin listUsers rejects invalid role or status filters with 400', async () => {
+      let roleErr = null;
+      await listAdminUsers(
+        { query: { role: 'ADMIN' } },
+        { json: () => {} },
+        (err) => { roleErr = err; }
+      );
+      assert.ok(roleErr);
+      assert.equal(roleErr.statusCode, 400);
+
+      let statusErr = null;
+      await listAdminUsers(
+        { query: { status: 'BANNED' } },
+        { json: () => {} },
+        (err) => { statusErr = err; }
+      );
+      assert.ok(statusErr);
+      assert.equal(statusErr.statusCode, 400);
     });
   });
 });

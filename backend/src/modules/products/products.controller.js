@@ -2,6 +2,12 @@ const { z } = require('zod');
 const prisma = require('../../config/prisma');
 const { createError } = require('../../middleware/errorMiddleware');
 
+function parsePositiveInt(value, fallback, max = Number.MAX_SAFE_INTEGER) {
+  const parsed = Number.parseInt(value, 10);
+  if (Number.isNaN(parsed) || parsed < 1) return fallback;
+  return Math.min(max, parsed);
+}
+
 const createProductSchema = z.object({
   name: z.string().min(2, 'Product name is required'),
   category: z.string().min(2, 'Category is required'),
@@ -28,8 +34,8 @@ async function getProducts(req, res, next) {
       limit = '24',
     } = req.query;
 
-    const pageNum = Math.max(1, parseInt(page));
-    const limitNum = Math.min(48, Math.max(1, parseInt(limit)));
+    const pageNum = parsePositiveInt(page, 1);
+    const limitNum = parsePositiveInt(limit, 24, 48);
     const skip = (pageNum - 1) * limitNum;
 
     const allowedSortFields = { name: 'name', price: 'price', createdAt: 'createdAt' };
@@ -38,6 +44,13 @@ async function getProducts(req, res, next) {
 
     const where = {
       active: true,
+      wholesaler: {
+        approvalStatus: 'APPROVED',
+        profile: {
+          active: true,
+          ...(location && { location: { contains: location, mode: 'insensitive' } }),
+        },
+      },
       ...(search && {
         OR: [
           { name: { contains: search, mode: 'insensitive' } },
@@ -46,11 +59,6 @@ async function getProducts(req, res, next) {
       }),
       ...(category && { category: { equals: category, mode: 'insensitive' } }),
       ...(supplierId && { wholesalerId: supplierId }),
-      ...(location && {
-        wholesaler: {
-          profile: { location: { contains: location, mode: 'insensitive' } },
-        },
-      }),
     };
 
     const [products, total] = await Promise.all([
@@ -73,9 +81,12 @@ async function getProducts(req, res, next) {
       prisma.product.count({ where }),
     ]);
 
-    // Distinct categories for filter UI
+    // Distinct categories for filter UI (from approved active wholesalers)
     const categories = await prisma.product.findMany({
-      where: { active: true },
+      where: {
+        active: true,
+        wholesaler: { approvalStatus: 'APPROVED', profile: { active: true } },
+      },
       select: { category: true },
       distinct: ['category'],
       orderBy: { category: 'asc' },
@@ -102,7 +113,11 @@ async function getProducts(req, res, next) {
 async function getProductById(req, res, next) {
   try {
     const product = await prisma.product.findFirst({
-      where: { id: req.params.id, active: true },
+      where: {
+        id: req.params.id,
+        active: true,
+        wholesaler: { approvalStatus: 'APPROVED', profile: { active: true } },
+      },
       include: {
         wholesaler: {
           select: {
@@ -180,8 +195,8 @@ async function deactivateProduct(req, res, next) {
 async function getMyProducts(req, res, next) {
   try {
     const { page = '1', limit = '24' } = req.query;
-    const pageNum = Math.max(1, parseInt(page));
-    const limitNum = Math.min(48, Math.max(1, parseInt(limit)));
+    const pageNum = parsePositiveInt(page, 1);
+    const limitNum = parsePositiveInt(limit, 24, 48);
     const skip = (pageNum - 1) * limitNum;
 
     const [products, total] = await Promise.all([

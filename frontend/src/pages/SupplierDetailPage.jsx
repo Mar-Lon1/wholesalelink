@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { MapPin, Phone, ArrowLeft, Package } from 'lucide-react';
 import { suppliersAPI } from '../services/api';
 import ProductCard from '../components/ProductCard';
+import ApprovalBanner from '../components/ApprovalBanner';
 import { PageLoader } from '../components/Spinner';
 import ErrorMessage from '../components/ErrorMessage';
 import { useAuth } from '../context/AuthContext';
@@ -37,9 +38,12 @@ export default function SupplierDetailPage({ onAddToCart }) {
   if (!supplier) return null;
 
   const profile = supplier.profile;
+  const canOrder = user?.role === 'RETAILER' && user?.approvalStatus === 'APPROVED';
 
   return (
     <div className="page-container flex flex-col gap-6">
+      <ApprovalBanner />
+
       <Link to="/suppliers" className="flex items-center gap-1 text-sm text-brand hover:underline">
         <ArrowLeft className="w-4 h-4" /> Back to farmers & hubs
       </Link>
@@ -79,7 +83,7 @@ export default function SupplierDetailPage({ onAddToCart }) {
               <ProductCard
                 key={p.id}
                 product={{ ...p, wholesaler: { id: supplier.id, profile } }}
-                onAddToCart={user?.role === 'RETAILER' ? handleAddToCart : undefined}
+                onAddToCart={canOrder ? handleAddToCart : undefined}
               />
             ))}
           </div>

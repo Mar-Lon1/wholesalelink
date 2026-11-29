@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Search, X } from 'lucide-react';
 import { productsAPI } from '../services/api';
 import ProductCard from '../components/ProductCard';
+import ApprovalBanner from '../components/ApprovalBanner';
 import { PageLoader } from '../components/Spinner';
 import ErrorMessage from '../components/ErrorMessage';
 import { useAuth } from '../context/AuthContext';
@@ -62,8 +63,12 @@ export default function ProductCataloguePage({ onAddToCart }) {
 
   const hasFilters = search || category || sortBy !== 'name' || sortOrder !== 'asc';
 
+  const canOrder = user?.role === 'RETAILER' && user?.approvalStatus === 'APPROVED';
+
   return (
     <div className="page-container flex flex-col gap-5">
+      <ApprovalBanner />
+
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Fresh Farm Produce & Protein Catalogue</h1>
         <p className="text-slate-500 text-sm mt-1">Source harvest-fresh crops, vegetables, tubers, tropical fruits, poultry, butchery cuts, eggs, and dairy directly from local Ghanaian farms.</p>
@@ -136,7 +141,7 @@ export default function ProductCataloguePage({ onAddToCart }) {
               <ProductCard
                 key={p.id}
                 product={p}
-                onAddToCart={user?.role === 'RETAILER' ? handleAddToCart : undefined}
+                onAddToCart={canOrder ? handleAddToCart : undefined}
               />
             ))}
           </div>

@@ -23,6 +23,7 @@ import OrderDetailPage from './pages/OrderDetailPage';
 import ProfilePage from './pages/ProfilePage';
 import WholesalerProductsPage from './pages/WholesalerProductsPage';
 import ProductFormPage from './pages/ProductFormPage';
+import AdminDashboardPage from './pages/AdminDashboardPage';
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -42,7 +43,7 @@ function RoleRoute({ role, children }) {
 function PublicAuthRoute({ children }) {
   const { user, loading } = useAuth();
   if (loading) return <div className="min-h-screen flex items-center justify-center"><PageLoader /></div>;
-  if (user) return <Navigate to="/dashboard" replace />;
+  if (user) return <Navigate to={user.role === 'ADMIN' ? '/admin' : '/dashboard'} replace />;
   return children;
 }
 
@@ -161,6 +162,16 @@ function AppContent() {
             element={
               <RoleRoute role="WHOLESALER">
                 <ProductFormPage />
+              </RoleRoute>
+            }
+          />
+
+          {/* Admin-only oversight console */}
+          <Route
+            path="/admin"
+            element={
+              <RoleRoute role="ADMIN">
+                <AdminDashboardPage />
               </RoleRoute>
             }
           />

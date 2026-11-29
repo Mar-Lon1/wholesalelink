@@ -5,20 +5,20 @@ const { signToken, setAuthCookie, clearAuthCookie } = require('../../config/jwt'
 const { createError } = require('../../middleware/errorMiddleware');
 
 const registerSchema = z.object({
-  email: z.string().email('Invalid email address'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
+  email: z.string().trim().toLowerCase().email('Invalid email address').max(254),
+  password: z.string().min(8, 'Password must be at least 8 characters').max(128),
   role: z.enum(['RETAILER', 'WHOLESALER'], { required_error: 'Role must be RETAILER or WHOLESALER' }),
-  businessName: z.string().min(2, 'Business name is required'),
-  contactName: z.string().min(2, 'Contact name is required'),
-  phone: z.string().min(7, 'Phone number is required'),
-  location: z.string().min(2, 'Location is required'),
-  supplierType: z.string().optional(),
-  description: z.string().optional(),
+  businessName: z.string().trim().min(2, 'Business name is required').max(150),
+  contactName: z.string().trim().min(2, 'Contact name is required').max(100),
+  phone: z.string().trim().min(7, 'Phone number is required').max(30),
+  location: z.string().trim().min(2, 'Location is required').max(150),
+  supplierType: z.string().trim().max(120).optional(),
+  description: z.string().trim().max(1000).optional(),
 });
 
 const loginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(1, 'Password is required'),
+  email: z.string().trim().toLowerCase().email(),
+  password: z.string().min(1, 'Password is required').max(128),
 });
 
 async function register(req, res, next) {
@@ -37,6 +37,7 @@ async function register(req, res, next) {
         email: data.email,
         passwordHash,
         role: data.role,
+        approvalStatus: 'PENDING',
         profile: {
           create: {
             businessName: data.businessName,
@@ -52,6 +53,9 @@ async function register(req, res, next) {
         id: true,
         email: true,
         role: true,
+        approvalStatus: true,
+        rejectionReason: true,
+        reviewedAt: true,
         profile: true,
       },
     });
@@ -59,7 +63,11 @@ async function register(req, res, next) {
     const token = signToken({ id: user.id, role: user.role });
     setAuthCookie(res, token);
 
-    res.status(201).json({ success: true, message: 'Registration successful', data: { user, token } });
+    res.status(201).json({
+      success: true,
+      message: 'Registration submitted! Your account is pending admin approval.',
+      data: { user, token },
+    });
   } catch (err) {
     next(err);
   }
@@ -81,6 +89,10 @@ async function login(req, res, next) {
     const passwordMatch = await bcrypt.compare(data.password, user.passwordHash);
     if (!passwordMatch) {
       throw createError(401, 'Invalid email or password');
+    }
+
+    if (user.profile && user.profile.active === false) {
+      throw createError(403, 'Account is deactivated');
     }
 
     const token = signToken({ id: user.id, role: user.role });

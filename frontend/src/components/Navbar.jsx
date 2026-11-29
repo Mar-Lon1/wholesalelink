@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   Store, ShoppingCart, Package, ClipboardList, User,
-  LogOut, Menu, X, LayoutDashboard, Building2
+  LogOut, Menu, X, LayoutDashboard, Building2, ShieldCheck
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -30,7 +30,18 @@ export default function Navbar({ cart, onCartOpen }) {
     { to: '/orders', icon: ClipboardList, label: 'Vendor Orders' },
   ];
 
-  const links = user?.role === 'WHOLESALER' ? wholesalerLinks : retailerLinks;
+  const adminLinks = [
+    { to: '/admin', icon: ShieldCheck, label: 'Admin Console' },
+    { to: '/products', icon: Package, label: 'Farm Produce' },
+    { to: '/suppliers', icon: Building2, label: 'Farmers & Hubs' },
+  ];
+
+  const links =
+    user?.role === 'ADMIN'
+      ? adminLinks
+      : user?.role === 'WHOLESALER'
+      ? wholesalerLinks
+      : retailerLinks;
   const isActive = (to) => location.pathname.startsWith(to) && to !== '/';
 
   return (
@@ -62,7 +73,7 @@ export default function Navbar({ cart, onCartOpen }) {
 
           {/* Right Actions */}
           <div className="flex items-center gap-2">
-            {user?.role === 'RETAILER' && (
+            {user?.role === 'RETAILER' && user?.approvalStatus === 'APPROVED' && (
               <button
                 id="cart-btn"
                 onClick={onCartOpen}

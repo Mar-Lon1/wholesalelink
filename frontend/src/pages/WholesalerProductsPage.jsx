@@ -2,11 +2,15 @@ import { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Package, Plus, Search, Edit3, Power, Check } from 'lucide-react';
 import { productsAPI } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import ApprovalBanner from '../components/ApprovalBanner';
 import { PageLoader } from '../components/Spinner';
 import ErrorMessage from '../components/ErrorMessage';
 import Spinner from '../components/Spinner';
 
 export default function WholesalerProductsPage() {
+  const { user } = useAuth();
+  const isApproved = user?.approvalStatus === 'APPROVED';
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -59,6 +63,8 @@ export default function WholesalerProductsPage() {
 
   return (
     <div className="page-container flex flex-col gap-6">
+      <ApprovalBanner />
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -67,13 +73,24 @@ export default function WholesalerProductsPage() {
             Manage your harvest listings, crate/sack wholesale pricing, minimum order quantities for food vendors, and available stock.
           </p>
         </div>
-        <Link
-          to="/my-products/new"
-          id="add-new-product-btn"
-          className="btn-primary self-start sm:self-auto flex items-center gap-2 shadow-sm"
-        >
-          <Plus className="w-4 h-4" /> Post New Harvest
-        </Link>
+        {isApproved ? (
+          <Link
+            to="/my-products/new"
+            id="add-new-product-btn"
+            className="btn-primary self-start sm:self-auto flex items-center gap-2 shadow-sm"
+          >
+            <Plus className="w-4 h-4" /> Post New Harvest
+          </Link>
+        ) : (
+          <button
+            type="button"
+            disabled
+            className="btn-primary self-start sm:self-auto flex items-center gap-2 opacity-50 cursor-not-allowed"
+            title="Admin approval required before posting farm produce"
+          >
+            <Plus className="w-4 h-4" /> Post New Harvest
+          </button>
+        )}
       </div>
 
       {/* Search & Feedback */}

@@ -1,14 +1,21 @@
 const prisma = require('../../config/prisma');
 
+function parsePositiveInt(value, fallback, max = Number.MAX_SAFE_INTEGER) {
+  const parsed = Number.parseInt(value, 10);
+  if (Number.isNaN(parsed) || parsed < 1) return fallback;
+  return Math.min(max, parsed);
+}
+
 async function getSuppliers(req, res, next) {
   try {
     const { search, location, page = '1', limit = '20' } = req.query;
-    const pageNum = Math.max(1, parseInt(page));
-    const limitNum = Math.min(50, Math.max(1, parseInt(limit)));
+    const pageNum = parsePositiveInt(page, 1);
+    const limitNum = parsePositiveInt(limit, 20, 50);
     const skip = (pageNum - 1) * limitNum;
 
     const where = {
       role: 'WHOLESALER',
+      approvalStatus: 'APPROVED',
       profile: {
         active: true,
         ...(search && {
@@ -65,7 +72,7 @@ async function getSupplierById(req, res, next) {
     const { id } = req.params;
 
     const supplier = await prisma.user.findFirst({
-      where: { id, role: 'WHOLESALER' },
+      where: { id, role: 'WHOLESALER', approvalStatus: 'APPROVED', profile: { active: true } },
       select: {
         id: true,
         profile: true,

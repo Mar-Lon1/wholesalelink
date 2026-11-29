@@ -59,6 +59,7 @@ The database is pre-seeded with authentic Ghanaian produce farmers and commercia
 
 | Role | Email | Password | Business Profile | Sourcing Focus |
 | :--- | :--- | :--- | :--- | :--- |
+| **Platform Admin** | `admin@demo.wl` | `Admin123!` | WholesaleLink Administration | Oversees farmer & vendor counts and approves/rejects sign-ups (`/admin`) |
 | **Food Vendor** | `retailer1@demo.wl` | `Password123!` | Ama's Traditional Chop Bar (Madina, Accra) | Fufu, banku, and waakye kitchen serving 400+ patrons daily |
 | **Food Vendor** | `retailer2@demo.wl` | `Password123!` | Bukom Street Food Kitchen & Grills (Osu, Accra) | High-volume tilapia, banku, and jollof kitchen |
 | **Farmer / Hub** | `accrafreshproduce@demo.wl` | `Password123!` | Accra Fresh Produce & Farm Hub (Agbogbloshie & Ada) | Navrongo tomatoes, kpakpo shito, garden eggs, okra, shallots |
@@ -268,7 +269,7 @@ git push -u origin main
 ### Step 4: Final Linkage (Sync CORS)
 
 1. Return to your Render Web Service dashboard → **Environment**.
-2. Update `FRONTEND_URL` with your exact live Vercel domain (e.g. `https://wholesalelink.vercel.app`).
-*(Note: WholesaleLink's backend CORS also automatically permits `*.vercel.app` domains out of the box).*
-3. Open your Vercel URL in your browser and log in with any demo account (e.g. `buka@demo.wl` / `password123`)!
+2. Update `FRONTEND_URL` with your exact live Vercel domain (e.g. `https://wholesalelink.vercel.app`). If you also need Vercel preview deployments, set `VERCEL_PROJECT_SLUG` to your exact Vercel project name instead of using a wildcard.
+3. Run the Supabase Row-Level Security hardening script (`npm run db:harden-rls` from `backend/`, or run `backend/prisma/sql/enable_rls_hardening.sql` in the Supabase SQL Editor) and disable Supabase's Data API in **Project Settings → Data API**.
+4. Open your Vercel URL in your browser and log in with any demo account (e.g. `retailer1@demo.wl` / `Password123!`)!
 

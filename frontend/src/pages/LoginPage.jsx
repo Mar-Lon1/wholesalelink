@@ -17,8 +17,8 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      await login(form);
-      navigate('/dashboard');
+      const loggedInUser = await login(form);
+      navigate(loggedInUser?.role === 'ADMIN' ? '/admin' : '/dashboard');
     } catch (err) {
       setError(err.message);
     } finally {

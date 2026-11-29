@@ -141,8 +141,12 @@ export default function RegisterPage() {
               </div>
             </div>
 
+            <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2.5 text-xs text-amber-800">
+              New farmer and food vendor accounts are reviewed by an administrator before you can post or request farm produce.
+            </div>
+
             <button id="register-submit" type="submit" className="btn-primary w-full btn-lg mt-1" disabled={loading}>
-              {loading ? <Spinner size="sm" /> : 'Create Account'}
+              {loading ? <Spinner size="sm" /> : 'Submit Registration for Approval'}
             </button>
           </form>
         </div>

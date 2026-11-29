@@ -67,4 +67,12 @@ export const ordersAPI = {
   reorder: (id) => api.post(`/api/v1/orders/${id}/reorder`),
 };
 
+// ── Admin ─────────────────────────────────────────────────────────────────
+export const adminAPI = {
+  overview: () => api.get('/api/v1/admin/overview'),
+  listUsers: (params) => api.get('/api/v1/admin/users', { params }),
+  getUserById: (id) => api.get(`/api/v1/admin/users/${id}`),
+  updateApproval: (id, data) => api.patch(`/api/v1/admin/users/${id}/approval`, data),
+};
+
 export default api;
