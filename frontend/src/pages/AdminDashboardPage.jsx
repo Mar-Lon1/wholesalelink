@@ -57,10 +57,11 @@ export default function AdminDashboardPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
 
-  // Review Modal state
+  // Review Modal & Confirmation Pop-up state
   const [selectedUser, setSelectedUser] = useState(null);
   const [rejectionReason, setRejectionReason] = useState('');
   const [submittingId, setSubmittingId] = useState(null);
+  const [popupNotice, setPopupNotice] = useState(null);
 
   const loadOverview = useCallback(async () => {
     const res = await adminAPI.overview();
@@ -120,16 +121,45 @@ export default function AdminDashboardPage() {
       }
       const res = await adminAPI.updateApproval(account.id, payload);
       const updatedUser = res.data.data.user;
+      const businessName =
+        updatedUser.profile?.businessName || account.profile?.businessName || updatedUser.email;
+      const roleLabel = ROLE_LABELS[updatedUser.role] || updatedUser.role;
 
-      setFeedback(res.data.message || 'Account status updated.');
-      setTimeout(() => setFeedback(''), 4000);
+      const popupConfig =
+        nextStatus === 'APPROVED'
+          ? {
+              variant: 'approved',
+              title: 'User Approved',
+              message: `You have approved ${businessName} (${roleLabel}). They can now ${
+                updatedUser.role === 'WHOLESALER'
+                  ? 'post and manage farm produce listings.'
+                  : 'request and place orders for farm produce.'
+              }`,
+            }
+          : nextStatus === 'REJECTED'
+          ? {
+              variant: 'rejected',
+              title: 'User Rejected',
+              message: `You have rejected ${businessName} (${roleLabel}).${
+                updatedUser.rejectionReason ? ` Reason: ${updatedUser.rejectionReason}` : ''
+              }`,
+            }
+          : {
+              variant: 'pending',
+              title: 'Reset to Pending',
+              message: `${businessName} (${roleLabel}) has been moved back to pending review.`,
+            };
 
-      // Refresh counts & table, and update modal if open
-      await Promise.all([loadOverview(), loadUsers()]);
+      setFeedback(popupConfig.message);
+      setPopupNotice(popupConfig);
+
+      // Close review modal so the confirmation pop-up is clearly visible
       if (selectedUser && selectedUser.id === updatedUser.id) {
-        setSelectedUser(updatedUser);
-        setRejectionReason(updatedUser.rejectionReason || '');
+        closeReviewModal();
       }
+
+      // Refresh counts & table
+      await Promise.all([loadOverview(), loadUsers()]);
     } catch (err) {
       setError(err.message || 'Failed to update approval status');
     } finally {
@@ -663,6 +693,60 @@ export default function AdminDashboardPage() {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      {/* Confirmation Pop-up Dialog */}
+      {popupNotice && (
+        <div
+          id="admin-action-popup"
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+        >
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm"
+            onClick={() => setPopupNotice(null)}
+          />
+          <div className="relative bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 z-10 text-center flex flex-col items-center gap-3">
+            <button
+              type="button"
+              aria-label="Close confirmation pop-up"
+              onClick={() => setPopupNotice(null)}
+              className="absolute top-3 right-3 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div
+              className={`w-14 h-14 rounded-full flex items-center justify-center ${
+                popupNotice.variant === 'approved'
+                  ? 'bg-green-100 text-green-600'
+                  : popupNotice.variant === 'rejected'
+                  ? 'bg-red-100 text-red-600'
+                  : 'bg-amber-100 text-amber-600'
+              }`}
+            >
+              {popupNotice.variant === 'approved' ? (
+                <CheckCircle2 className="w-8 h-8" />
+              ) : popupNotice.variant === 'rejected' ? (
+                <XCircle className="w-8 h-8" />
+              ) : (
+                <Clock className="w-8 h-8" />
+              )}
+            </div>
+
+            <h3 className="text-lg font-bold text-slate-900">{popupNotice.title}</h3>
+            <p className="text-sm text-slate-600 leading-relaxed">{popupNotice.message}</p>
+
+            <button
+              type="button"
+              id="admin-popup-ok-btn"
+              onClick={() => setPopupNotice(null)}
+              className="btn-primary w-full mt-2"
+            >
+              OK
+            </button>
           </div>
         </div>
       )}
