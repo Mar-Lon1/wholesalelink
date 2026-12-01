@@ -224,11 +224,11 @@ export default function PublicLayout({ children, cart, onCartOpen }) {
             <Link to="/products" className="hover:text-white transition-colors">Marketplace</Link>
             <Link to="/suppliers" className="hover:text-white transition-colors">Farmers & Hubs</Link>
             <Link to="/login" className="hover:text-white transition-colors">Sign In</Link>
-            <Link to="/register" className="hover:text-white transition-colors">Join WholesaleLink</Link>
+            <Link to="/register" className="hover:text-white transition-colors">Join Farm2Vendor</Link>
           </div>
         </div>
         <div className="max-w-7xl mx-auto mt-6 pt-5 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-emerald-100/55">
-          <span>WholesaleLink © 2026 — Ghana B2B Fresh Farm Produce Marketplace</span>
+          <span>Farm2Vendor © 2026 — Ghana B2B Fresh Farm Produce Marketplace</span>
           <span>Direct Farm-to-Kitchen Fulfillment</span>
         </div>
       </footer>

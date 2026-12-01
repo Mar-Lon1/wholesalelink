@@ -51,7 +51,7 @@ export default function Navbar({ cart, onCartOpen }) {
           {/* Logo */}
           <Link to="/" className="flex items-center gap-2 text-white font-bold text-lg shrink-0">
             <Store className="w-6 h-6" />
-            WholesaleLink
+            Farm2Vendor
           </Link>
 
           {/* Desktop Nav */}

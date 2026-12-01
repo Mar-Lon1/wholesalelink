@@ -45,7 +45,7 @@ export default function RegisterPage() {
         <div className="text-center mb-7 flex flex-col items-center">
           <BrandLogo variant="light" className="mb-4" />
           <h1 className="text-2xl font-extrabold text-slate-900">Create your account</h1>
-          <p className="text-slate-500 text-sm mt-1">Join WholesaleLink — Ghana&apos;s B2B Agricultural Marketplace</p>
+          <p className="text-slate-500 text-sm mt-1">Join Farm2Vendor — Ghana&apos;s B2B Agricultural Marketplace</p>
         </div>
 
         <div className="card p-6 sm:p-7 shadow-card">

@@ -32,7 +32,7 @@ export default function BrandLogo({ variant = 'light', className = '' }) {
           isDark ? 'text-white' : 'text-brand-forest'
         }`}
       >
-        Wholesale<span className={isDark ? 'text-brand-accent' : 'text-brand'}>Link</span>
+        Farm2<span className={isDark ? 'text-brand-accent' : 'text-brand'}>Vendor</span>
       </span>
     </span>
   );

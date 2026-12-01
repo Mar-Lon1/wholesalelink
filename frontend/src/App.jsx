@@ -25,8 +25,22 @@ import ProfilePage from './pages/ProfilePage';
 import WholesalerProductsPage from './pages/WholesalerProductsPage';
 import ProductFormPage from './pages/ProductFormPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
+import VendorRequestsPage from './pages/VendorRequestsPage';
+import ProduceRequestFormPage from './pages/ProduceRequestFormPage';
+import ProduceRequestDetailPage from './pages/ProduceRequestDetailPage';
+import BuyerRequestsPage from './pages/BuyerRequestsPage';
+import FarmerOffersPage from './pages/FarmerOffersPage';
 
-const DASHBOARD_PATHS = ['/dashboard', '/my-products', '/orders', '/profile', '/admin'];
+const DASHBOARD_PATHS = [
+  '/dashboard',
+  '/my-products',
+  '/orders',
+  '/profile',
+  '/admin',
+  '/requests',
+  '/buyer-requests',
+  '/my-offers',
+];
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -171,6 +185,56 @@ function AppContent() {
             element={
               <RoleRoute role="WHOLESALER">
                 <ProductFormPage />
+              </RoleRoute>
+            }
+          />
+
+          {/* Demand-driven Produce Requests (Vendor) & Buyer Requests / Offers (Farmer) */}
+          <Route
+            path="/requests"
+            element={
+              <RoleRoute role="RETAILER">
+                <VendorRequestsPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/requests/new"
+            element={
+              <RoleRoute role="RETAILER">
+                <ProduceRequestFormPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/requests/:id/edit"
+            element={
+              <RoleRoute role="RETAILER">
+                <ProduceRequestFormPage />
+              </RoleRoute>
+            }
+          />
+          <Route
+            path="/requests/:id"
+            element={
+              <ProtectedRoute>
+                <ProduceRequestDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/buyer-requests"
+            element={
+              <ProtectedRoute>
+                <BuyerRequestsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-offers"
+            element={
+              <RoleRoute role="WHOLESALER">
+                <FarmerOffersPage />
               </RoleRoute>
             }
           />

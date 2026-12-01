@@ -42,6 +42,24 @@ enum DeliveryMethod {
   DELIVERY
 }
 
+enum ProduceRequestStatus {
+  DRAFT
+  OPEN
+  PARTIALLY_FULFILLED
+  FULFILLED
+  EXPIRED
+  CANCELLED
+}
+
+enum SupplyOfferStatus {
+  PENDING
+  UNDER_NEGOTIATION
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+  EXPIRED
+}
+
 model User {
   id              String         @id @default(cuid())
   email           String         @unique
@@ -54,9 +72,15 @@ model User {
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
-  profile  Profile?
-  orders   Order[]
-  products Product[]
+  profile             Profile?
+  orders              Order[]
+  products            Product[]
+  produceRequests     ProduceRequest[]    @relation("VendorProduceRequests")
+  supplyOffers        SupplyOffer[]       @relation("FarmerSupplyOffers")
+  acceptedAllocations OfferAllocation[]   @relation("AcceptedAllocations")
+  offerMessages       OfferMessage[]      @relation("OfferMessageSender")
+  uploadedAttachments RequestAttachment[] @relation("AttachmentUploader")
+  notifications       Notification[]
 
   @@index([role, approvalStatus])
 }
@@ -91,7 +115,8 @@ model Product {
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
-  orderItems OrderItem[]
+  orderItems      OrderItem[]
+  produceRequests ProduceRequest[]
 
   @@index([category])
   @@index([wholesalerId])
@@ -99,38 +124,171 @@ model Product {
 }
 
 model Order {
-  id             String         @id @default(cuid())
-  reference      String         @unique
-  retailerId     String
-  retailer       User           @relation(fields: [retailerId], references: [id], onDelete: Restrict)
-  wholesalerId   String
-  status         OrderStatus    @default(PENDING)
-  paymentStatus  PaymentStatus  @default(UNPAID)
-  deliveryMethod DeliveryMethod @default(PICKUP)
-  deliveryAddress String?
-  notes          String?
-  subtotal       Decimal        @db.Decimal(10, 2)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  id               String          @id @default(cuid())
+  reference        String          @unique
+  retailerId       String
+  retailer         User            @relation(fields: [retailerId], references: [id], onDelete: Restrict)
+  wholesalerId     String
+  status           OrderStatus     @default(PENDING)
+  paymentStatus    PaymentStatus   @default(UNPAID)
+  deliveryMethod   DeliveryMethod  @default(PICKUP)
+  deliveryAddress  String?
+  notes            String?
+  subtotal         Decimal         @db.Decimal(10, 2)
+  produceRequestId String?
+  produceRequest   ProduceRequest? @relation(fields: [produceRequestId], references: [id], onDelete: SetNull)
+  supplyOfferId    String?         @unique
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
 
-  items OrderItem[]
+  items           OrderItem[]
+  offerAllocation OfferAllocation?
 
   @@index([retailerId])
   @@index([wholesalerId])
   @@index([status])
+  @@index([produceRequestId])
 }
 
 model OrderItem {
-  id           String  @id @default(cuid())
+  id           String   @id @default(cuid())
   orderId      String
-  order        Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId    String
-  product      Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId    String?
+  product      Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
   // Snapshot fields — preserved if product changes
   productName  String
   productUnit  String
-  priceAtOrder Decimal @db.Decimal(10, 2)
+  priceAtOrder Decimal  @db.Decimal(10, 2)
   quantity     Int
 
   @@index([orderId])
+}
+
+model ProduceRequest {
+  id                  String               @id @default(cuid())
+  reference           String               @unique
+  vendorId            String
+  vendor              User                 @relation("VendorProduceRequests", fields: [vendorId], references: [id], onDelete: Cascade)
+  catalogProductId    String?
+  catalogProduct      Product?             @relation(fields: [catalogProductId], references: [id], onDelete: SetNull)
+  produceName         String
+  category            String
+  requestedQuantity   Int
+  allocatedQuantity   Int                  @default(0)
+  unit                String
+  preferredPrice      Decimal?             @db.Decimal(10, 2)
+  deliveryLocation    String
+  deliveryDate        DateTime
+  qualityRequirements String?
+  instructions        String?
+  offerDeadline       DateTime
+  status              ProduceRequestStatus @default(OPEN)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  offers      SupplyOffer[]
+  allocations OfferAllocation[]
+  messages    OfferMessage[]
+  attachments RequestAttachment[]
+  orders      Order[]
+
+  @@index([vendorId, status])
+  @@index([status, offerDeadline])
+  @@index([category])
+  @@index([deliveryDate])
+}
+
+model SupplyOffer {
+  id                    String            @id @default(cuid())
+  requestId             String
+  request               ProduceRequest    @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  farmerId              String
+  farmer                User              @relation("FarmerSupplyOffers", fields: [farmerId], references: [id], onDelete: Cascade)
+  offeredQuantity       Int
+  pricePerUnit          Decimal           @db.Decimal(10, 2)
+  totalValue            Decimal           @db.Decimal(12, 2)
+  qualityGrade          String
+  farmLocation          String
+  deliveryMethod        DeliveryMethod    @default(DELIVERY)
+  deliveryArrangements  String
+  estimatedDeliveryDate DateTime
+  notes                 String?
+  status                SupplyOfferStatus @default(PENDING)
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  allocation  OfferAllocation?
+  messages    OfferMessage[]
+  attachments RequestAttachment[]
+
+  @@index([requestId, status])
+  @@index([farmerId, status])
+}
+
+model OfferAllocation {
+  id                String         @id @default(cuid())
+  requestId         String
+  request           ProduceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  offerId           String         @unique
+  offer             SupplyOffer    @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  orderId           String         @unique
+  order             Order          @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  allocatedQuantity Int
+  unitPrice         Decimal        @db.Decimal(10, 2)
+  totalValue        Decimal        @db.Decimal(12, 2)
+  acceptedById      String
+  acceptedBy        User           @relation("AcceptedAllocations", fields: [acceptedById], references: [id], onDelete: Restrict)
+  createdAt         DateTime       @default(now())
+
+  @@index([requestId])
+}
+
+model OfferMessage {
+  id               String         @id @default(cuid())
+  requestId        String
+  request          ProduceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  offerId          String
+  offer            SupplyOffer    @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  senderId         String
+  sender           User           @relation("OfferMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  message          String
+  proposedPrice    Decimal?       @db.Decimal(10, 2)
+  proposedQuantity Int?
+  createdAt        DateTime       @default(now())
+
+  @@index([offerId, createdAt])
+  @@index([requestId])
+}
+
+model RequestAttachment {
+  id           String          @id @default(cuid())
+  requestId    String?
+  request      ProduceRequest? @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  offerId      String?
+  offer        SupplyOffer?    @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  uploadedById String
+  uploadedBy   User            @relation("AttachmentUploader", fields: [uploadedById], references: [id], onDelete: Cascade)
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  dataUrl      String          @db.Text
+  createdAt    DateTime        @default(now())
+
+  @@index([requestId])
+  @@index([offerId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  message   String
+  link      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, read, createdAt])
 }

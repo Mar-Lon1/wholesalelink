@@ -13,6 +13,8 @@ const supplierRoutes = require('./modules/suppliers/suppliers.routes');
 const productRoutes = require('./modules/products/products.routes');
 const orderRoutes = require('./modules/orders/orders.routes');
 const adminRoutes = require('./modules/admin/admin.routes');
+const requestRoutes = require('./modules/requests/requests.routes');
+const notificationRoutes = require('./modules/notifications/notifications.routes');
 
 const app = express();
 
@@ -72,8 +74,15 @@ const apiLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-// Body parsing
-app.use(express.json({ limit: '10kb' }));
+// Body parsing (10kb globally; scoped 3mb limit ONLY for validated image attachments on /api/v1/requests)
+const defaultJsonParser = express.json({ limit: '10kb' });
+const requestsJsonParser = express.json({ limit: '3mb' });
+app.use((req, res, next) => {
+  if (req.path.startsWith('/api/v1/requests')) {
+    return requestsJsonParser(req, res, next);
+  }
+  return defaultJsonParser(req, res, next);
+});
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 app.use(cookieParser(process.env.COOKIE_SECRET));
 
@@ -93,6 +102,8 @@ app.get('/', (_req, res) => {
       products: '/api/v1/products',
       orders: '/api/v1/orders',
       admin: '/api/v1/admin',
+      requests: '/api/v1/requests',
+      notifications: '/api/v1/notifications',
     },
   });
 });
@@ -110,6 +121,8 @@ app.use('/api/v1/suppliers', supplierRoutes);
 app.use('/api/v1/products', productRoutes);
 app.use('/api/v1/orders', orderRoutes);
 app.use('/api/v1/admin', adminRoutes);
+app.use('/api/v1/requests', requestRoutes);
+app.use('/api/v1/notifications', notificationRoutes);
 
 // Error handling
 app.use(notFound);

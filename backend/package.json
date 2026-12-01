@@ -11,6 +11,7 @@
     "db:migrate": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:migrate-admin": "prisma db execute --file prisma/sql/add_admin_approval.sql --schema prisma/schema.prisma",
+    "db:migrate-requests": "prisma db execute --file prisma/sql/add_produce_requests_module.sql --schema prisma/schema.prisma",
     "db:create-admin": "node src/db/createAdmin.js",
     "db:harden-rls": "prisma db execute --file prisma/sql/enable_rls_hardening.sql --schema prisma/schema.prisma",
     "db:seed": "node src/db/seed.js",

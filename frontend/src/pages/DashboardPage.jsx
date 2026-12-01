@@ -165,13 +165,21 @@ function RetailerDashboard() {
             <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
               Source directly from trusted, admin-approved farmers and cooperatives across Ghana.
             </p>
-            <Link
-              to="/products"
-              id="browse-products-cta"
-              className="btn bg-white text-brand-forest hover:bg-cream rounded-full px-5 py-2.5 text-xs sm:text-sm font-bold mt-1 shadow-md"
-            >
-              Browse Marketplace <ArrowRight className="w-4 h-4" />
-            </Link>
+            <div className="flex flex-wrap items-center gap-2.5 mt-1">
+              <Link
+                to="/products"
+                id="browse-products-cta"
+                className="btn bg-white text-brand-forest hover:bg-cream rounded-full px-5 py-2.5 text-xs sm:text-sm font-bold shadow-md"
+              >
+                Browse Marketplace <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                to="/requests/new"
+                className="btn bg-white/15 hover:bg-white/25 text-white border border-white/30 rounded-full px-4 py-2.5 text-xs sm:text-sm font-semibold"
+              >
+                Request Produce
+              </Link>
+            </div>
           </div>
         </div>
 
@@ -305,19 +313,24 @@ function WholesalerDashboard() {
             Welcome back, {greetingName}
           </h1>
           <p className="text-slate-500 text-sm mt-1">
-            Grow {user?.profile?.businessName || 'your farm business'} with WholesaleLink.
+            Grow {user?.profile?.businessName || 'your farm business'} with Farm2Vendor.
           </p>
         </div>
 
-        {isApproved ? (
-          <Link to="/my-products/new" id="add-product-cta" className="btn-primary self-start sm:self-auto">
-            <Plus className="w-4 h-4" /> Add Product
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Link to="/buyer-requests" className="btn-secondary btn-sm">
+            Buyer Requests
           </Link>
-        ) : (
-          <span className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl self-start sm:self-auto">
-            Posting unlocks after admin approval
-          </span>
-        )}
+          {isApproved ? (
+            <Link to="/my-products/new" id="add-product-cta" className="btn-primary">
+              <Plus className="w-4 h-4" /> Add Product
+            </Link>
+          ) : (
+            <span className="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl">
+              Posting unlocks after admin approval
+            </span>
+          )}
+        </div>
       </div>
 
       {/* KPI Cards */}

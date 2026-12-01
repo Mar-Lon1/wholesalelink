@@ -75,4 +75,28 @@ export const adminAPI = {
   updateApproval: (id, data) => api.patch(`/api/v1/admin/users/${id}/approval`, data),
 };
 
+// ── Produce Requests & Supply Offers ──────────────────────────────────────
+export const requestsAPI = {
+  create: (data) => api.post('/api/v1/requests', data),
+  myRequests: (params) => api.get('/api/v1/requests/my', { params }),
+  openRequests: (params) => api.get('/api/v1/requests/open', { params }),
+  getById: (id) => api.get(`/api/v1/requests/${id}`),
+  update: (id, data) => api.patch(`/api/v1/requests/${id}`, data),
+  cancel: (id) => api.patch(`/api/v1/requests/${id}/cancel`),
+  submitOffer: (requestId, data) => api.post(`/api/v1/requests/${requestId}/offers`, data),
+  myOffers: (params) => api.get('/api/v1/requests/offers/my', { params }),
+  updateOffer: (offerId, data) => api.patch(`/api/v1/requests/offers/${offerId}`, data),
+  withdrawOffer: (offerId) => api.patch(`/api/v1/requests/offers/${offerId}/withdraw`),
+  sendMessage: (offerId, data) => api.post(`/api/v1/requests/offers/${offerId}/messages`, data),
+  rejectOffer: (offerId) => api.patch(`/api/v1/requests/offers/${offerId}/reject`),
+  acceptOffer: (offerId, data) => api.post(`/api/v1/requests/offers/${offerId}/accept`, data || {}),
+};
+
+// ── Notifications ─────────────────────────────────────────────────────────
+export const notificationsAPI = {
+  list: () => api.get('/api/v1/notifications'),
+  markRead: (id) => api.patch(`/api/v1/notifications/${id}/read`),
+  markAllRead: () => api.patch('/api/v1/notifications/read-all'),
+};
+
 export default api;

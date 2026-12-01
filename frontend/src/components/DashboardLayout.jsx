@@ -14,9 +14,13 @@ import {
   CheckCircle2,
   Store,
   Clock,
+  FilePlus2,
+  HandCoins,
+  Megaphone,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import BrandLogo from './BrandLogo';
+import NotificationBell from './NotificationBell';
 
 function getNavItems(role) {
   if (role === 'ADMIN') {
@@ -24,6 +28,7 @@ function getNavItems(role) {
       { to: '/admin', exact: true, icon: ShieldCheck, label: 'Admin Dashboard' },
       { to: '/admin?view=users', icon: Users, label: 'Users' },
       { to: '/admin?view=pending', icon: CheckCircle2, label: 'Verification' },
+      { to: '/buyer-requests', icon: Megaphone, label: 'Buyer Requests' },
       { to: '/orders', icon: ClipboardList, label: 'Orders' },
       { to: '/products', icon: Package, label: 'Products' },
       { to: '/profile', icon: User, label: 'Profile' },
@@ -33,12 +38,15 @@ function getNavItems(role) {
     return [
       { to: '/dashboard', exact: true, icon: LayoutDashboard, label: 'Dashboard' },
       { to: '/my-products', icon: Package, label: 'My Products' },
+      { to: '/buyer-requests', icon: Megaphone, label: 'Buyer Requests' },
+      { to: '/my-offers', icon: HandCoins, label: 'My Offers' },
       { to: '/orders', icon: ClipboardList, label: 'Orders' },
       { to: '/profile', icon: User, label: 'Profile' },
     ];
   }
   return [
     { to: '/dashboard', exact: true, icon: LayoutDashboard, label: 'Dashboard' },
+    { to: '/requests', icon: FilePlus2, label: 'Request Produce' },
     { to: '/products', icon: Store, label: 'Browse Products' },
     { to: '/orders', icon: ClipboardList, label: 'My Orders' },
     { to: '/profile', icon: User, label: 'Profile' },
@@ -205,6 +213,8 @@ export default function DashboardLayout({ children, cart, onCartOpen }) {
                 {user.approvalStatus === 'REJECTED' ? 'Not Approved' : 'Pending Approval'}
               </span>
             )}
+
+            <NotificationBell />
 
             {user?.role === 'RETAILER' && user?.approvalStatus === 'APPROVED' && (
               <button

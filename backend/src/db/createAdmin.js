@@ -43,12 +43,12 @@ async function main() {
       profile: {
         upsert: {
           update: {
-            businessName: 'WholesaleLink Administration',
+            businessName: 'Farm2Vendor Administration',
             contactName,
             active: true,
           },
           create: {
-            businessName: 'WholesaleLink Administration',
+            businessName: 'Farm2Vendor Administration',
             contactName,
             phone: '000 000 0000',
             location: 'Accra, Ghana',

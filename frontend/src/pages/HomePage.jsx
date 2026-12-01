@@ -104,7 +104,7 @@ export default function HomePage({ onAddToCart }) {
             </h1>
 
             <p className="text-sm sm:text-base text-emerald-50/90 max-w-md leading-relaxed">
-              A B2B agricultural marketplace connecting Ghanaian farmers with food vendors, restaurants, caterers, and bulk buyers.
+              A B2B agricultural marketplace connecting Ghanaian farmers with food vendors
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1 w-full sm:w-auto">
@@ -259,7 +259,7 @@ export default function HomePage({ onAddToCart }) {
             <ul className="flex flex-col gap-2 text-xs sm:text-sm text-slate-700 pt-1">
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-brand shrink-0" />
-                Verified farmers approved by WholesaleLink administrators
+                Verified farmers approved by Farm2Vendor administrators
               </li>
               <li className="flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-brand shrink-0" />
@@ -287,7 +287,7 @@ export default function HomePage({ onAddToCart }) {
       <section id="about" className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-cream rounded-3xl border border-cream-border p-6 sm:p-10">
           <div className="text-center max-w-2xl mx-auto mb-8">
-            <h2 className="text-2xl font-extrabold text-slate-900">How WholesaleLink Works</h2>
+            <h2 className="text-2xl font-extrabold text-slate-900">How Farm2Vendor Works</h2>
             <p className="text-slate-600 text-sm mt-1">
               Structured B2B agricultural trade built for Ghanaian food kitchens and local producers.
             </p>

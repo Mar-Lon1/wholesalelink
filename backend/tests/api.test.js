@@ -18,6 +18,14 @@ const {
   generateOrderRef,
   parsePositiveInt,
 } = require('../src/modules/orders/orders.controller');
+const {
+  createRequest,
+  submitOffer,
+  acceptOffer,
+  getRequestById,
+  generateRequestRef,
+} = require('../src/modules/requests/requests.controller');
+const { validateAttachments } = require('../src/modules/requests/attachments.validator');
 const app = require('../src/app');
 
 function withStubbedModel(modelName, stub, fn) {
@@ -655,6 +663,310 @@ describe('WholesaleLink API & Core Logic Tests', () => {
       );
       assert.ok(statusErr);
       assert.equal(statusErr.statusCode, 400);
+    });
+  });
+
+  describe('Demand-Driven Produce Requests & Supply Offers Module', () => {
+    test('generateRequestRef matches REQ-YYYYMM-XXXXX format', () => {
+      const ref = generateRequestRef();
+      assert.ok(/^REQ-\d{6}-[A-Z0-9]{5}$/.test(ref), `Expected REQ-YYYYMM-XXXXX, got ${ref}`);
+    });
+
+    test('validateAttachments verifies magic bytes, MIME types, file count, and size limits', () => {
+      // Valid minimal PNG header + padding
+      const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+      const validPng = `data:image/png;base64,${pngBytes.toString('base64')}`;
+      const res = validateAttachments([{ fileName: 'tomato.png', dataUrl: validPng }]);
+      assert.equal(res.length, 1);
+      assert.equal(res[0].mimeType, 'image/png');
+
+      // Spoofed magic bytes (text disguised as PNG)
+      const spoofed = `data:image/png;base64,${Buffer.from('not-actually-a-png-file').toString('base64')}`;
+      assert.throws(() => validateAttachments([{ fileName: 'fake.png', dataUrl: spoofed }]), {
+        statusCode: 400,
+      });
+
+      // Unsupported MIME type (SVG/HTML)
+      assert.throws(
+        () => validateAttachments([{ fileName: 'xss.svg', dataUrl: 'data:image/svg+xml;base64,PHN2Zz4=' }]),
+        { statusCode: 400 }
+      );
+
+      // Too many attachments (> 3)
+      assert.throws(
+        () =>
+          validateAttachments([
+            { fileName: '1.png', dataUrl: validPng },
+            { fileName: '2.png', dataUrl: validPng },
+            { fileName: '3.png', dataUrl: validPng },
+            { fileName: '4.png', dataUrl: validPng },
+          ]),
+        { statusCode: 400 }
+      );
+    });
+
+    test('createRequest rejects zero or negative quantity via server validation', async () => {
+      let forwardedErr = null;
+      const future = new Date(Date.now() + 3 * 86400000).toISOString();
+      await createRequest(
+        {
+          user: { id: 'vendor_1', role: 'RETAILER', approvalStatus: 'APPROVED' },
+          body: {
+            produceName: 'Tomatoes',
+            category: 'Fresh Vegetables',
+            requestedQuantity: 0,
+            unit: 'Crate',
+            deliveryLocation: 'Accra',
+            deliveryDate: future,
+            offerDeadline: future,
+          },
+        },
+        { status: () => ({ json: () => {} }) },
+        (err) => { forwardedErr = err; }
+      );
+      assert.ok(forwardedErr);
+      assert.equal(forwardedErr.name, 'ZodError');
+    });
+
+    test('submitOffer blocks over-quantity offers and duplicate active offers by same farmer', async () => {
+      const futureDeadline = new Date(Date.now() + 86400000);
+      await withStubbedModel(
+        'produceRequest',
+        {
+          findMany: async () => [],
+          findUnique: async () => ({
+            id: 'req_1',
+            reference: 'REQ-202612-ABCDE',
+            vendorId: 'vendor_1',
+            produceName: 'Navrongo Tomatoes',
+            requestedQuantity: 10,
+            allocatedQuantity: 6,
+            unit: 'Crate',
+            offerDeadline: futureDeadline,
+            status: 'PARTIALLY_FULFILLED',
+          }),
+        },
+        async () => {
+          // 1. Offered qty (5) exceeds remaining needed (4) -> 400
+          let qtyErr = null;
+          await submitOffer(
+            {
+              params: { id: 'req_1' },
+              user: { id: 'farmer_1', role: 'WHOLESALER', approvalStatus: 'APPROVED' },
+              body: {
+                offeredQuantity: 5,
+                pricePerUnit: 300,
+                qualityGrade: 'Grade A',
+                farmLocation: 'Ada',
+                deliveryMethod: 'DELIVERY',
+                deliveryArrangements: 'Morning van',
+                estimatedDeliveryDate: futureDeadline.toISOString(),
+              },
+            },
+            { status: () => ({ json: () => {} }) },
+            (err) => { qtyErr = err; }
+          );
+          assert.ok(qtyErr);
+          assert.equal(qtyErr.statusCode, 400);
+
+          // 2. Duplicate active offer by same farmer -> 409
+          await withStubbedModel('supplyOffer', { findFirst: async () => ({ id: 'existing_offer' }) }, async () => {
+            let dupErr = null;
+            await submitOffer(
+              {
+                params: { id: 'req_1' },
+                user: { id: 'farmer_1', role: 'WHOLESALER', approvalStatus: 'APPROVED' },
+                body: {
+                  offeredQuantity: 4,
+                  pricePerUnit: 300,
+                  qualityGrade: 'Grade A',
+                  farmLocation: 'Ada',
+                  deliveryMethod: 'DELIVERY',
+                  deliveryArrangements: 'Morning van',
+                  estimatedDeliveryDate: futureDeadline.toISOString(),
+                },
+              },
+              { status: () => ({ json: () => {} }) },
+              (err) => { dupErr = err; }
+            );
+            assert.ok(dupErr);
+            assert.equal(dupErr.statusCode, 409);
+          });
+        }
+      );
+    });
+
+    test('acceptOffer enforces authorization, prevents duplicate acceptance, prevents over-allocation, and creates linked order', async () => {
+      const futureDeadline = new Date(Date.now() + 86400000);
+      const origTransaction = prisma.$transaction;
+
+      try {
+        // Case A: Unauthorized vendor trying to accept offer on another vendor's request -> 403
+        prisma.$transaction = async (cb) =>
+          cb({
+            supplyOffer: {
+              findUnique: async () => ({
+                id: 'off_1',
+                requestId: 'req_1',
+                farmerId: 'farmer_1',
+                offeredQuantity: 5,
+                pricePerUnit: 250,
+                status: 'PENDING',
+                allocation: null,
+                request: { id: 'req_1', vendorId: 'vendor_owner' },
+              }),
+            },
+          });
+
+        let authErr = null;
+        await acceptOffer(
+          { params: { offerId: 'off_1' }, user: { id: 'vendor_other', role: 'RETAILER' }, body: {} },
+          { status: () => ({ json: () => {} }) },
+          (err) => { authErr = err; }
+        );
+        assert.equal(authErr.statusCode, 403);
+
+        // Case B: Already accepted offer -> 409 idempotency guard (no duplicate order!)
+        prisma.$transaction = async (cb) =>
+          cb({
+            supplyOffer: {
+              findUnique: async () => ({
+                id: 'off_1',
+                requestId: 'req_1',
+                farmerId: 'farmer_1',
+                offeredQuantity: 5,
+                pricePerUnit: 250,
+                status: 'ACCEPTED',
+                allocation: { id: 'alloc_1' },
+                request: { id: 'req_1', vendorId: 'vendor_owner' },
+              }),
+            },
+          });
+
+        let dupErr = null;
+        await acceptOffer(
+          { params: { offerId: 'off_1' }, user: { id: 'vendor_owner', role: 'RETAILER' }, body: {} },
+          { status: () => ({ json: () => {} }) },
+          (err) => { dupErr = err; }
+        );
+        assert.equal(dupErr.statusCode, 409);
+
+        // Case C: Valid partial acceptance creates Order + OfferAllocation & sets PARTIALLY_FULFILLED
+        let createdOrderData = null;
+        prisma.$transaction = async (cb) =>
+          cb({
+            supplyOffer: {
+              findUnique: async () => ({
+                id: 'off_2',
+                requestId: 'req_1',
+                farmerId: 'farmer_1',
+                offeredQuantity: 6,
+                pricePerUnit: 200,
+                qualityGrade: 'Grade A',
+                deliveryMethod: 'DELIVERY',
+                deliveryArrangements: '6am truck',
+                status: 'PENDING',
+                allocation: null,
+                request: { id: 'req_1', vendorId: 'vendor_owner' },
+              }),
+              updateMany: async () => ({ count: 1 }),
+              findMany: async () => [],
+            },
+            produceRequest: {
+              findUnique: async () => ({
+                id: 'req_1',
+                reference: 'REQ-202612-12345',
+                vendorId: 'vendor_owner',
+                catalogProductId: 'prod_1',
+                produceName: 'Pona Yam',
+                unit: '100 Tubers',
+                requestedQuantity: 10,
+                allocatedQuantity: 0,
+                deliveryLocation: 'Madina, Accra',
+                offerDeadline: futureDeadline,
+                status: 'OPEN',
+              }),
+              update: async ({ data }) => ({
+                id: 'req_1',
+                reference: 'REQ-202612-12345',
+                produceName: 'Pona Yam',
+                unit: '100 Tubers',
+                requestedQuantity: 10,
+                allocatedQuantity: data.allocatedQuantity,
+                status: data.status,
+              }),
+            },
+            order: {
+              create: async ({ data }) => {
+                createdOrderData = data;
+                return { id: 'ord_99', reference: data.reference, status: 'PENDING', subtotal: data.subtotal };
+              },
+            },
+            offerAllocation: {
+              create: async ({ data }) => ({ id: 'alloc_99', ...data }),
+            },
+          });
+
+        let statusSent = null;
+        let jsonSent = null;
+        const sentNotifications = [];
+        await withStubbedModel(
+          'notification',
+          {
+            create: async ({ data }) => {
+              sentNotifications.push(data);
+              return { id: 'notif_1', ...data };
+            },
+          },
+          async () => {
+            await acceptOffer(
+              {
+                params: { offerId: 'off_2' },
+                user: { id: 'vendor_owner', role: 'RETAILER' },
+                body: { acceptedQuantity: 4 },
+              },
+              {
+                status(code) { statusSent = code; return this; },
+                json(body) { jsonSent = body; },
+              },
+              (err) => { throw err; }
+            );
+          }
+        );
+
+        assert.equal(statusSent, 201);
+        assert.equal(jsonSent.success, true);
+        assert.equal(jsonSent.data.request.status, 'PARTIALLY_FULFILLED');
+        assert.equal(jsonSent.data.request.allocatedQuantity, 4);
+        assert.equal(createdOrderData.produceRequestId, 'req_1');
+        assert.equal(createdOrderData.supplyOfferId, 'off_2');
+        assert.equal(createdOrderData.subtotal, '800.00');
+        assert.equal(sentNotifications.length, 1);
+        assert.equal(sentNotifications[0].userId, 'farmer_1');
+        assert.equal(sentNotifications[0].link, '/orders/ord_99');
+      } finally {
+        prisma.$transaction = origTransaction;
+      }
+    });
+
+    test('getRequestById blocks other retailers from viewing another vendor request', async () => {
+      await withStubbedModel(
+        'produceRequest',
+        {
+          findMany: async () => [],
+          findUnique: async () => ({ id: 'req_private', vendorId: 'vendor_a', status: 'OPEN' }),
+        },
+        async () => {
+          let errSeen = null;
+          await getRequestById(
+            { params: { id: 'req_private' }, user: { id: 'vendor_b', role: 'RETAILER' } },
+            { json: () => {} },
+            (err) => { errSeen = err; }
+          );
+          assert.ok(errSeen);
+          assert.equal(errSeen.statusCode, 403);
+        }
+      );
     });
   });
 });

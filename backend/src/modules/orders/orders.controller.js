@@ -305,7 +305,13 @@ async function reorder(req, res, next) {
     if (originalOrder.retailerId !== req.user.id) throw createError(403, 'Forbidden');
 
     // Re-validate current product availability
-    const productIds = originalOrder.items.map((i) => i.productId);
+    const productIds = originalOrder.items.map((i) => i.productId).filter(Boolean);
+    if (productIds.length !== originalOrder.items.length) {
+      return res.status(409).json({
+        success: false,
+        message: 'Custom produce request orders cannot be directly reordered. Please publish a new produce request.',
+      });
+    }
     const products = await prisma.product.findMany({
       where: { id: { in: productIds }, active: true, wholesalerId: originalOrder.wholesalerId },
     });

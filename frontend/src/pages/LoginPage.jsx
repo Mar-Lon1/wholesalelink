@@ -32,7 +32,7 @@ export default function LoginPage() {
         <div className="text-center mb-7 flex flex-col items-center">
           <BrandLogo variant="light" className="mb-4" />
           <h1 className="text-2xl font-extrabold text-slate-900">Welcome back</h1>
-          <p className="text-slate-500 text-sm mt-1">Sign in to your WholesaleLink account</p>
+          <p className="text-slate-500 text-sm mt-1">Sign in to your Farm2Vendor account</p>
         </div>
 
         <div className="card p-6 sm:p-7 shadow-card">
