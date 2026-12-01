@@ -384,7 +384,7 @@ function WholesalerDashboard() {
                     aria-label="Sales overview date range"
                     value={chartRange}
                     onChange={(e) => setChartRange(Number(e.target.value))}
-                    className="text-xs font-semibold bg-surface-muted border border-surface-border rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand/30"
+                    className="text-base sm:text-xs font-semibold bg-surface-muted border border-surface-border rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand/30"
                   >
                     <option value={30}>Last 30 days</option>
                     <option value={0}>All time</option>

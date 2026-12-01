@@ -153,9 +153,9 @@ export default function DashboardLayout({ children, cart, onCartOpen }) {
   }
 
   return (
-    <div className="min-h-screen flex bg-surface-muted text-slate-800">
+    <div className="min-h-dvh flex bg-surface-muted text-slate-800">
       {/* Desktop Fixed Sidebar */}
-      <aside className="hidden lg:block w-60 shrink-0 sticky top-0 h-screen">
+      <aside className="hidden lg:block w-60 shrink-0 sticky top-0 h-dvh">
         <SidebarContent />
       </aside>
 

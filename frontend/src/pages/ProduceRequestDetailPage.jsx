@@ -606,7 +606,7 @@ export default function ProduceRequestDetailPage() {
               <ArrowUpDown className="w-4 h-4 text-slate-400" />
               <select
                 aria-label="Sort offers"
-                className="input py-1.5 text-xs w-48"
+                className="input py-1.5 text-base sm:text-xs w-48"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
               >
@@ -781,7 +781,7 @@ export default function ProduceRequestDetailPage() {
                             onChange={(e) =>
                               setAcceptQtyMap((prev) => ({ ...prev, [offer.id]: e.target.value }))
                             }
-                            className="input w-20 py-1.5 px-2 text-xs"
+                            className="input w-20 py-1.5 px-2 text-base sm:text-xs"
                           />
                         </label>
                         <button
@@ -859,7 +859,7 @@ export default function ProduceRequestDetailPage() {
                               type="number"
                               step="0.01"
                               min="0.01"
-                              className="input py-1.5 text-xs"
+                              className="input py-1.5 text-base sm:text-xs"
                               placeholder="Counter price / unit (optional GH₵)"
                               value={msgDraft.proposedPrice}
                               onChange={(e) => setMsgDraft({ ...msgDraft, proposedPrice: e.target.value })}
@@ -867,7 +867,7 @@ export default function ProduceRequestDetailPage() {
                             <input
                               type="number"
                               min="1"
-                              className="input py-1.5 text-xs"
+                              className="input py-1.5 text-base sm:text-xs"
                               placeholder={`Counter quantity (optional ${request.unit})`}
                               value={msgDraft.proposedQuantity}
                               onChange={(e) => setMsgDraft({ ...msgDraft, proposedQuantity: e.target.value })}
@@ -876,7 +876,7 @@ export default function ProduceRequestDetailPage() {
                           <div className="flex gap-2">
                             <input
                               required
-                              className="input py-2 text-xs flex-1"
+                              className="input py-2 text-base sm:text-xs flex-1"
                               placeholder="Write a negotiation message..."
                               value={msgDraft.message}
                               onChange={(e) => setMsgDraft({ ...msgDraft, message: e.target.value })}

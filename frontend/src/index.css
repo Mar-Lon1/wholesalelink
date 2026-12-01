@@ -10,12 +10,30 @@
   }
   html {
     scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
+    scroll-padding-bottom: 6rem;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: clip;
   }
   body {
-    @apply bg-surface-muted text-slate-800 font-sans antialiased min-h-screen overflow-x-hidden;
+    @apply bg-surface-muted text-slate-800 font-sans antialiased min-h-dvh;
+    overflow-x: clip;
+  }
+  input, textarea, select {
+    scroll-margin-top: 5.5rem;
+    scroll-margin-bottom: 2rem;
   }
   h1, h2, h3, h4, h5, h6 {
     @apply font-bold tracking-tight;
+  }
+}
+
+/* Prevent iOS Safari / mobile WebKit auto-zoom on focused form controls (< 16px) */
+@media (max-width: 639px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
   }
 }
 
@@ -43,7 +61,7 @@
   }
 
   .input {
-    @apply w-full px-3.5 py-2.5 rounded-xl border border-surface-border bg-white text-slate-800 placeholder-slate-400 text-sm
+    @apply w-full px-3.5 py-2.5 rounded-xl border border-surface-border bg-white text-slate-800 placeholder-slate-400 text-base sm:text-sm
     focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand transition;
   }
   .input-error {

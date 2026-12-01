@@ -618,7 +618,7 @@ export default function AdminDashboardPage() {
             className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm"
             onClick={closeReviewModal}
           />
-          <div className="relative bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[90vh] flex flex-col overflow-hidden z-10">
+          <div className="relative bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[90dvh] flex flex-col overflow-hidden z-10">
             <div className="px-6 py-4 border-b border-surface-border flex items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">

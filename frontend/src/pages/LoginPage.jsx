@@ -27,15 +27,15 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="py-12 sm:py-16 px-4 flex items-center justify-center">
+    <div className="pt-8 pb-14 sm:py-16 px-4 flex items-start sm:items-center justify-center">
       <div className="w-full max-w-md">
-        <div className="text-center mb-7 flex flex-col items-center">
+        <div className="text-center mb-6 sm:mb-7 flex flex-col items-center">
           <BrandLogo variant="light" className="mb-4" />
           <h1 className="text-2xl font-extrabold text-slate-900">Welcome back</h1>
           <p className="text-slate-500 text-sm mt-1">Sign in to your Farm2Vendor account</p>
         </div>
 
-        <div className="card p-6 sm:p-7 shadow-card">
+        <div className="card p-5 sm:p-7 shadow-card">
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <ErrorMessage message={error} />
 

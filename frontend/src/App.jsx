@@ -44,14 +44,14 @@ const DASHBOARD_PATHS = [
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
-  if (loading) return <div className="min-h-screen flex items-center justify-center"><PageLoader /></div>;
+  if (loading) return <div className="min-h-dvh flex items-center justify-center"><PageLoader /></div>;
   if (!user) return <Navigate to="/login" replace />;
   return children;
 }
 
 function RoleRoute({ role, children }) {
   const { user, loading } = useAuth();
-  if (loading) return <div className="min-h-screen flex items-center justify-center"><PageLoader /></div>;
+  if (loading) return <div className="min-h-dvh flex items-center justify-center"><PageLoader /></div>;
   if (!user) return <Navigate to="/login" replace />;
   if (user.role !== role) return <Navigate to={user.role === 'ADMIN' ? '/admin' : '/dashboard'} replace />;
   return children;
@@ -59,7 +59,7 @@ function RoleRoute({ role, children }) {
 
 function PublicAuthRoute({ children }) {
   const { user, loading } = useAuth();
-  if (loading) return <div className="min-h-screen flex items-center justify-center"><PageLoader /></div>;
+  if (loading) return <div className="min-h-dvh flex items-center justify-center"><PageLoader /></div>;
   if (user) return <Navigate to={user.role === 'ADMIN' ? '/admin' : '/dashboard'} replace />;
   return children;
 }

@@ -40,15 +40,15 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="py-10 sm:py-12 px-4 flex items-center justify-center">
+    <div className="pt-6 pb-14 sm:py-12 px-4 flex items-start sm:items-center justify-center">
       <div className="w-full max-w-lg">
-        <div className="text-center mb-7 flex flex-col items-center">
+        <div className="text-center mb-6 sm:mb-7 flex flex-col items-center">
           <BrandLogo variant="light" className="mb-4" />
           <h1 className="text-2xl font-extrabold text-slate-900">Create your account</h1>
           <p className="text-slate-500 text-sm mt-1">Join Farm2Vendor — Ghana&apos;s B2B Agricultural Marketplace</p>
         </div>
 
-        <div className="card p-6 sm:p-7 shadow-card">
+        <div className="card p-5 sm:p-7 shadow-card">
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <ErrorMessage message={error} />
 
@@ -78,12 +78,12 @@ export default function RegisterPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
                 <label htmlFor="reg-email" className="label">Email address</label>
-                <input id="reg-email" type="email" required className="input" value={form.email} onChange={set('email')} placeholder="you@business.com" />
+                <input id="reg-email" type="email" inputMode="email" autoComplete="email" required className="input" value={form.email} onChange={set('email')} placeholder="you@business.com" />
               </div>
 
               <div className="sm:col-span-2">
                 <label htmlFor="reg-password" className="label">Password <span className="text-slate-400 font-normal">(min. 8 characters)</span></label>
-                <input id="reg-password" type="password" required minLength={8} className="input" value={form.password} onChange={set('password')} placeholder="••••••••" />
+                <input id="reg-password" type="password" autoComplete="new-password" required minLength={8} className="input" value={form.password} onChange={set('password')} placeholder="••••••••" />
               </div>
 
               <div className="sm:col-span-2">
@@ -93,6 +93,7 @@ export default function RegisterPage() {
                 <input
                   id="reg-businessName"
                   type="text"
+                  autoComplete="organization"
                   required
                   className="input"
                   value={form.businessName}
@@ -103,12 +104,12 @@ export default function RegisterPage() {
 
               <div>
                 <label htmlFor="reg-contactName" className="label">Contact name</label>
-                <input id="reg-contactName" type="text" required className="input" value={form.contactName} onChange={set('contactName')} placeholder="Full name" />
+                <input id="reg-contactName" type="text" autoComplete="name" required className="input" value={form.contactName} onChange={set('contactName')} placeholder="Full name" />
               </div>
 
               <div>
                 <label htmlFor="reg-phone" className="label">Phone</label>
-                <input id="reg-phone" type="tel" required className="input" value={form.phone} onChange={set('phone')} placeholder="024 XXX XXXX" />
+                <input id="reg-phone" type="tel" inputMode="tel" autoComplete="tel" required className="input" value={form.phone} onChange={set('phone')} placeholder="024 XXX XXXX" />
               </div>
 
               <div className="sm:col-span-2">
@@ -118,6 +119,7 @@ export default function RegisterPage() {
                 <input
                   id="reg-location"
                   type="text"
+                  autoComplete="street-address"
                   required
                   className="input"
                   value={form.location}

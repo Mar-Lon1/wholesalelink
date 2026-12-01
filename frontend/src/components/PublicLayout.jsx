@@ -34,7 +34,7 @@ export default function PublicLayout({ children, cart, onCartOpen }) {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-cream-soft text-slate-800">
+    <div className="min-h-dvh flex flex-col bg-cream-soft text-slate-800">
       {/* Top White SaaS Header */}
       <header className="bg-white/95 backdrop-blur border-b border-cream-border sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
@@ -138,7 +138,7 @@ export default function PublicLayout({ children, cart, onCartOpen }) {
 
         {/* Mobile Drawer */}
         {mobileOpen && (
-          <div className="lg:hidden bg-white border-t border-surface-border px-4 py-4 flex flex-col gap-1 shadow-lg">
+          <div className="lg:hidden bg-white border-t border-surface-border px-4 py-4 flex flex-col gap-1 shadow-lg max-h-[calc(100dvh-4rem)] overflow-y-auto">
             {PUBLIC_NAV.map((item) => {
               const classes =
                 'px-3 py-2.5 rounded-xl text-sm font-semibold text-slate-700 hover:bg-primary-50 hover:text-brand';
