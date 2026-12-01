@@ -261,6 +261,23 @@ describe('WholesaleLink API & Core Logic Tests', () => {
       }
     });
 
+    test('CORS allows farm2vendor.com and www.farm2vendor.com origins', async () => {
+      const server = app.listen(0);
+      const port = server.address().port;
+
+      try {
+        for (const origin of ['https://farm2vendor.com', 'https://www.farm2vendor.com']) {
+          const res = await fetch(`http://localhost:${port}/health`, {
+            headers: { Origin: origin },
+          });
+          assert.equal(res.status, 200);
+          assert.equal(res.headers.get('access-control-allow-origin'), origin);
+        }
+      } finally {
+        server.close();
+      }
+    });
+
     test('CORS allows configured localhost origin and /api/v1 sets rate-limit headers', async () => {
       const server = app.listen(0);
       const port = server.address().port;

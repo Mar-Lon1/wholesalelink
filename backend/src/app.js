@@ -25,10 +25,13 @@ app.set('trust proxy', 1);
 app.use(helmet());
 
 // CORS — credentials mode required for HttpOnly cookies
-const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173,http://localhost:5174,http://localhost:5175')
+const envOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173,http://localhost:5174,http://localhost:5175')
   .split(',')
   .map((o) => o.trim().replace(/\/+$/, ''))
   .filter(Boolean);
+
+const defaultProductionOrigins = ['https://farm2vendor.com', 'https://www.farm2vendor.com'];
+const allowedOrigins = [...new Set([...envOrigins, ...defaultProductionOrigins])];
 
 // Optional strict preview pattern scoped ONLY to your exact Vercel project slug
 const vercelProjectSlug = (process.env.VERCEL_PROJECT_SLUG || '').trim();
