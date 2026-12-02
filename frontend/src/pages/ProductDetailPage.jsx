@@ -23,8 +23,9 @@ export default function ProductDetailPage({ onAddToCart, onCartOpen }) {
     productsAPI
       .getById(id)
       .then((r) => {
-        setProduct(r.data.data.product);
-        setQty(r.data.data.product.minimumOrderQuantity);
+        const p = r.data.data.product;
+        setProduct(p);
+        setQty(Math.min(p.availableQuantity, Math.max(1, p.minimumOrderQuantity)));
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
@@ -97,10 +98,30 @@ export default function ProductDetailPage({ onAddToCart, onCartOpen }) {
                   min={product.minimumOrderQuantity}
                   max={product.availableQuantity}
                   value={qty}
-                  onChange={(e) => setQty(Math.max(product.minimumOrderQuantity, parseInt(e.target.value) || product.minimumOrderQuantity))}
+                  disabled={product.availableQuantity < product.minimumOrderQuantity}
+                  onChange={(e) => {
+                    const parsed = Number.parseInt(e.target.value, 10);
+                    if (Number.isNaN(parsed)) {
+                      setQty(product.minimumOrderQuantity);
+                      return;
+                    }
+                    const clamped = Math.min(
+                      product.availableQuantity,
+                      Math.max(product.minimumOrderQuantity, parsed)
+                    );
+                    setQty(clamped);
+                  }}
                   className="input w-24"
                 />
+                <span className="text-xs text-slate-500">
+                  Max: {product.availableQuantity}
+                </span>
               </div>
+              {product.availableQuantity < product.minimumOrderQuantity && (
+                <p className="text-xs text-red-600 font-medium">
+                  Insufficient stock to meet minimum order quantity ({product.minimumOrderQuantity} {product.unit}).
+                </p>
+              )}
               {addError && <ErrorMessage message={addError} />}
               {addSuccess && (
                 <div className="text-sm text-green-700 bg-green-50 border border-green-200 rounded-lg p-2.5 flex items-center justify-between">
@@ -120,7 +141,7 @@ export default function ProductDetailPage({ onAddToCart, onCartOpen }) {
               <button
                 id="add-to-cart-detail-btn"
                 onClick={handleAdd}
-                disabled={product.availableQuantity === 0}
+                disabled={product.availableQuantity === 0 || product.availableQuantity < product.minimumOrderQuantity}
                 className="btn-primary btn-lg"
               >
                 Add to Cart

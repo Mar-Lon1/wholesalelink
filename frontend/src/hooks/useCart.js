@@ -1,7 +1,8 @@
 import { useState } from 'react';
 
 /**
- * Cart context hook — manages per-wholesaler cart state in memory.
+ * Cart state hook — manages per-wholesaler cart state in memory
+ * and strictly prevents cart quantities from exceeding available stock.
  * Returns { cart, addToCart, removeFromCart, updateQty, clearCart, itemCount, total }
  */
 export function useCart() {
@@ -11,36 +12,74 @@ export function useCart() {
   });
 
   function addToCart(product, quantity) {
-    setCart((prev) => {
-      if (prev.wholesalerId && prev.wholesalerId !== product.wholesalerId) {
-        // Warn: can't mix wholesalers
+    const requestedQty = Number.parseInt(quantity, 10);
+    const availableStock = Number(product?.availableQuantity ?? 0);
+
+    if (!product || availableStock <= 0) {
+      throw new Error(`"${product?.name || 'This product'}" is currently out of stock.`);
+    }
+
+    if (Number.isNaN(requestedQty) || requestedQty < 1) {
+      throw new Error('Quantity must be at least 1.');
+    }
+
+    if (cart.wholesalerId && cart.wholesalerId !== product.wholesalerId) {
+      throw new Error(
+        'Your cart already has items from another supplier. Clear the cart first to add from this supplier.'
+      );
+    }
+
+    const existing = cart.items.find((i) => i.product.id === product.id);
+    const currentInCart = existing ? existing.quantity : 0;
+    const nextTotalQty = currentInCart + requestedQty;
+
+    if (nextTotalQty > availableStock) {
+      const remainingCanAdd = Math.max(0, availableStock - currentInCart);
+      if (remainingCanAdd === 0) {
         throw new Error(
-          'Your cart already has items from another supplier. Clear the cart first to add from this supplier.'
+          `You already have all ${availableStock} available ${product.unit} of "${product.name}" in your cart.`
         );
       }
+      throw new Error(
+        `Only ${availableStock} ${product.unit} of "${product.name}" in stock (you already have ${currentInCart} in your cart; you can add up to ${remainingCanAdd} more).`
+      );
+    }
 
-      const existing = prev.items.find((i) => i.product.id === product.id);
-      if (existing) {
+    setCart((prev) => {
+      if (prev.wholesalerId && prev.wholesalerId !== product.wholesalerId) {
+        return prev;
+      }
+
+      const prevExisting = prev.items.find((i) => i.product.id === product.id);
+      if (prevExisting) {
+        const clampedQty = Math.min(availableStock, prevExisting.quantity + requestedQty);
         return {
           ...prev,
           items: prev.items.map((i) =>
-            i.product.id === product.id ? { ...i, quantity: i.quantity + quantity } : i
+            i.product.id === product.id ? { product, quantity: clampedQty } : i
           ),
         };
       }
 
       return {
         wholesalerId: product.wholesalerId,
-        items: [...prev.items, { product, quantity }],
+        items: [...prev.items, { product, quantity: Math.min(availableStock, requestedQty) }],
       };
     });
   }
 
   function updateQty(productId, quantity) {
-    if (quantity < 1) return removeFromCart(productId);
+    const nextQty = Number.parseInt(quantity, 10);
+    if (Number.isNaN(nextQty) || nextQty < 1) return removeFromCart(productId);
+
     setCart((prev) => ({
       ...prev,
-      items: prev.items.map((i) => (i.product.id === productId ? { ...i, quantity } : i)),
+      items: prev.items.map((i) => {
+        if (i.product.id !== productId) return i;
+        const maxStock = Math.max(0, Number(i.product.availableQuantity ?? 0));
+        if (maxStock === 0) return i;
+        return { ...i, quantity: Math.min(nextQty, maxStock) };
+      }),
     }));
   }
 

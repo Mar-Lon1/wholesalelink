@@ -32,6 +32,11 @@ export default function CartDrawer({ cart, onUpdateQty, onRemove, onClear, onClo
                     <p className="text-xs text-brand font-medium mt-0.5">
                       GH₵ {(Number(product.price) * quantity).toFixed(2)}
                     </p>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {quantity >= product.availableQuantity
+                        ? `Max available stock reached (${product.availableQuantity})`
+                        : `${product.availableQuantity} available in stock`}
+                    </p>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <button

@@ -5,7 +5,9 @@ import { getProductImage } from '../utils/produceImages';
 export default function ProductCard({ product, onAddToCart, compact = false }) {
   const supplier = product.wholesaler?.profile;
   const imgSrc = getProductImage(product);
-  const outOfStock = product.availableQuantity === 0;
+  const outOfStock =
+    product.availableQuantity === 0 ||
+    product.availableQuantity < (product.minimumOrderQuantity || 1);
 
   return (
     <div className="card overflow-hidden flex flex-col group hover:shadow-card hover:border-brand/30 transition-all duration-200">
