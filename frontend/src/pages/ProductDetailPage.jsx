@@ -14,7 +14,7 @@ export default function ProductDetailPage({ onAddToCart, onCartOpen }) {
   const [product, setProduct] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [qty, setQty] = useState(1);
+  const [qty, setQty] = useState(0);
   const [addError, setAddError] = useState('');
   const [addSuccess, setAddSuccess] = useState(false);
 
@@ -25,7 +25,7 @@ export default function ProductDetailPage({ onAddToCart, onCartOpen }) {
       .then((r) => {
         const p = r.data.data.product;
         setProduct(p);
-        setQty(Math.min(p.availableQuantity, Math.max(1, p.minimumOrderQuantity)));
+        setQty(0);
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
@@ -34,9 +34,15 @@ export default function ProductDetailPage({ onAddToCart, onCartOpen }) {
   function handleAdd() {
     setAddError('');
     setAddSuccess(false);
+    const numericQty = Number.parseInt(qty, 10) || 0;
+    if (numericQty < product.minimumOrderQuantity) {
+      setAddError(`Minimum order for "${product.name}" is ${product.minimumOrderQuantity} ${product.unit}.`);
+      return;
+    }
     try {
-      onAddToCart(product, qty);
+      onAddToCart(product, numericQty);
       setAddSuccess(true);
+      setQty(0);
     } catch (err) {
       setAddError(err.message);
     }
@@ -95,21 +101,31 @@ export default function ProductDetailPage({ onAddToCart, onCartOpen }) {
                 <input
                   id="product-qty"
                   type="number"
-                  min={product.minimumOrderQuantity}
+                  min={0}
                   max={product.availableQuantity}
                   value={qty}
                   disabled={product.availableQuantity < product.minimumOrderQuantity}
+                  onFocus={(e) => {
+                    if (qty === 0 || qty === '0') {
+                      e.target.select();
+                    }
+                  }}
                   onChange={(e) => {
-                    const parsed = Number.parseInt(e.target.value, 10);
-                    if (Number.isNaN(parsed)) {
-                      setQty(product.minimumOrderQuantity);
+                    const raw = e.target.value;
+                    if (raw === '') {
+                      setQty('');
                       return;
                     }
-                    const clamped = Math.min(
-                      product.availableQuantity,
-                      Math.max(product.minimumOrderQuantity, parsed)
-                    );
+                    const parsed = Number.parseInt(raw, 10);
+                    if (Number.isNaN(parsed)) {
+                      setQty(0);
+                      return;
+                    }
+                    const clamped = Math.min(product.availableQuantity, Math.max(0, parsed));
                     setQty(clamped);
+                  }}
+                  onBlur={() => {
+                    if (qty === '') setQty(0);
                   }}
                   className="input w-24"
                 />
@@ -141,7 +157,11 @@ export default function ProductDetailPage({ onAddToCart, onCartOpen }) {
               <button
                 id="add-to-cart-detail-btn"
                 onClick={handleAdd}
-                disabled={product.availableQuantity === 0 || product.availableQuantity < product.minimumOrderQuantity}
+                disabled={
+                  product.availableQuantity === 0 ||
+                  product.availableQuantity < product.minimumOrderQuantity ||
+                  (Number.parseInt(qty, 10) || 0) <= 0
+                }
                 className="btn-primary btn-lg"
               >
                 Add to Cart
